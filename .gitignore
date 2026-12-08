@@ -1,0 +1,40 @@
+# MATLAB temporary and autosave files
+*.asv
+*.m~
+*.autosave
+
+# MATLAB generated folders and build artifacts
+codegen/
+slprj/
+sfprj/
+*.mex*
+*.p
+
+# Simulink cache and generated code
+*.slxc
+*_ert_rtw/
+*_grt_rtw/
+*_rtw/
+*_model_rtw/
+
+# MATLAB support and profiling output
+matlab.prf
+octave-workspace
+profile_*.html
+
+# Coverage and test output
+coverage/
+htmlcov/
+test-results/
+
+# Operating-system files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor and local environment files
+.vscode/*
+!.vscode/extensions.json
+!.vscode/tasks.json
+!.vscode/launch.json
+
