@@ -1,0 +1,375 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{url}
+\usepackage{amsmath,amssymb}
+\usepackage{parskip}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs,tabularx}
+\usepackage{balance}
+\graphicspath{{figures/}{Report/figures/}}
+\usepackage[hidelinks]{hyperref}
+
+
+\title{High-Frequency Switching Between Two Poses of a Bi-Copter: A Comparison of PID, LQR and H-Infinity Control}
+\author{\IEEEauthorblockN{Pau Solsona Boada and Mina Tallulah Birkeland}}
+\date{November 2026}
+\setlength{\parskip}{0.8\baselineskip}
+\newcommand{\hinf}{\ensuremath{H_{\infty}}}
+\newcommand{\sat}{\operatorname{sat}}
+\newcommand{\sgn}{\operatorname{sgn}}
+
+% Numerical results are from the archived, simulation-only MATLAB snapshot:
+% Code/results/20261210_122213_simulation_comparison_tpe220993c_33f6_4385_8c4a_e34b6fc2cd66/trials.csv
+% Hardware observation: checkpoint_hardware_PID.mat, 10 December 2026, 15:16 run,
+% 111 records, trial time 0.00--1.10 s, terminal status -2.
+% That checkpoint is overwritten by later runs; the observations below describe
+% the 15:16 record inspected while preparing this draft, not any later retry.
+% No completed hardware controller comparison is claimed in this draft.
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This paper investigates how quickly a balancing bi-copter can switch between two angular positions while retaining positioning accuracy. Proportional--integral--derivative (PID), integral linear--quadratic regulator (LQR), and full-state \hinf\ controllers are compared using a common model, sampling interval, reference signal, and motor PWM limits. The evaluation separates tracking errors from actuator clipping by repeating simulations with ideal command limits. Angular velocity is obtained from the gyroscope, and battery voltage is recorded to identify supply-related differences between experiments. In a preliminary nominal simulation at a square-wave frequency of 0.1 Hz, LQR and \hinf\ satisfy the settling requirement for all eight evaluated transitions, whereas PID satisfies it for seven. Saturation occupies at most 0.75\% of evaluated samples in this example. These results demonstrate differences in closed-loop behaviour at a frequency where PWM clipping is limited; they do not establish a maximum switching frequency or a general ranking of the methods. A first physical PID trial activates the angle stop before the first reference reversal, showing that the assumed model and the hardware implementation require further validation before a reliable experimental comparison can be made.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Bi-copter, PID control, LQR, H-infinity control, reference tracking, actuator saturation, experimental control.
+\end{IEEEkeywords}
+
+\section{Plan}
+The work is organised over the four weeks in Table~\ref{tab:plan}. The schedule separates modelling and controller design from hardware testing so that an unsuccessful physical test can be investigated without changing the evaluation criteria. The dates denote the beginning of each working week in 2026.
+
+\begin{table}[htbp]
+\caption{Project work plan}
+\label{tab:plan}
+\centering
+\small
+\begin{tabularx}{\columnwidth}{@{}lX@{}}
+\toprule
+Week beginning & Planned work \\
+\midrule
+23 November & Introduction, mathematical foundations of the three controllers, literature search, and project meeting. \\
+30 November & Model development and identification procedure, sensor and battery measurement calibration, controller implementation, and initial simulations. \\
+7 December & Simulation frequency sweeps, saturation analysis, hardware commissioning, and repeated physical trials where the setup permits. \\
+14 December & Data analysis, figures, bibliography, discussion, conclusions, and final editing. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Introduction}
+When working with a new control system, determining which control algorithm provides the best performance can be challenging. In particular, for a bi-copter, maintaining stability and positioning accuracy becomes increasingly difficult as the frequency of movement increases. As the system switches between two fixed angular positions, the time available to reach and settle at each position decreases. This paper aims to compare PID, LQR, and \hinf\ controllers and determine which achieves the highest reliable switching frequency while maintaining stability and positioning accuracy within predefined margins under the same actuator constraints.
+
+The experimental platform consists of an arm rotating around a fixed pivot and two motor-driven propellers. Differential thrust changes the arm angle, while the available PWM range, rotor dynamics, friction, measurement noise, and supply voltage limit the response. A controller can therefore fail to settle either because its closed-loop response is unsuitable or because the requested motor action cannot be produced. Distinguishing these effects is necessary for interpreting a comparison between control methods.
+
+Enikov's Arduino-based bi-copter materials provide a practical starting point for identification and PID or state-space controller experiments using MATLAB and Simulink~\cite{enikov}. Related work on BicopShield demonstrates the use of a portable twin-rotor platform for teaching modelling and feedback control~\cite{bicopshield}. These platforms make it possible to study the difference between a mathematical controller and its implementation on a physical device. Standard feedback design provides the background for PID and quadratic state feedback~\cite{astrom}, while the minimax viewpoint provides the basis for the \hinf\ design considered here~\cite{basar}.
+
+The contribution of this project is a common switching-frequency evaluation procedure for the three controllers. The procedure includes a dwell-based settling criterion, paired simulations with and without PWM clipping, gyro-based rate feedback, and battery-voltage records. The hypothesis is that LQR or \hinf\ may permit faster reliable switching than the selected PID baseline. This is a hypothesis to be tested, rather than an assumed property of the algorithms. Controller tuning and model quality can change the outcome.
+
+The remaining sections are organised as follows. Mathematical Preliminaries describes the plant, measurements, and controller equations. Problem Formulation defines the switching task and evaluation procedure. Results presents the available numerical observations and the initial hardware outcome. Numerical Examples/Simulations gives the parameters and an illustrative response. The final section summarises the conclusions and the limitations of the present evidence.
+
+\section{Mathematical Preliminaries}
+\subsection{Plant model and actuator allocation}
+Let $\theta$ be the arm angle relative to the horizontal equilibrium, and let $\omega=\dot{\theta}$. The approximate rotational dynamics are
+\begin{equation}
+I\dot{\omega}=L(F_R-F_L)-b\omega+\tau_d,
+\label{eq:mechanics}
+\end{equation}
+where $I$ is the moment of inertia, $L$ is the distance from the pivot to a rotor, $b$ is viscous damping, and $\tau_d$ is an external disturbance torque. The model assumes that the centre of mass is close to the pivot and that gravitational imbalance, bearing backlash, and nonlinear friction are small within the operating range. These assumptions need checking on the actual rig.
+
+Around a fixed motor operating point, differential thrust is approximated by $F_R-F_L\simeq k_{\mathrm{PWM}}u$. With
+\begin{equation}
+x=\begin{bmatrix}\theta&\omega\end{bmatrix}^{T},\quad
+g_u=\frac{Lk_{\mathrm{PWM}}}{I},\quad d=\frac{b}{I},
+\end{equation}
+the nominal two-state model becomes
+\begin{equation}
+\dot{x}=\underbrace{\begin{bmatrix}0&1\\0&-d\end{bmatrix}}_{A_c}x+
+\underbrace{\begin{bmatrix}0\\g_u\end{bmatrix}}_{B_c}u.
+\label{eq:plant}
+\end{equation}
+The input is a differential PWM command, not a measured torque.
+
+For a requested command $u_{\mathrm{raw}}$, the ideal motor allocation is
+\begin{align}
+m_R^*&=m_0+m_{\mathrm{trim}}+u_{\mathrm{raw}}/2,\\
+m_L^*&=m_0-m_{\mathrm{trim}}-u_{\mathrm{raw}}/2.
+\end{align}
+The implemented commands are quantised to integer PWM counts and clipped to $[m_{\min},m_{\max}]$. The logged applied differential command is
+\begin{equation}
+u_{\mathrm{act}}=m_R-m_L-2m_{\mathrm{trim}}.
+\label{eq:applied}
+\end{equation}
+Quantisation can shift the common motor level by a fraction of one count. All three controllers use the same allocation and limits.
+
+\subsection{Angle and angular-rate estimation}
+The accelerometer supplies a low-frequency angle reference. For a selected axis and mounting sign $s_a$, the estimate is
+\begin{equation}
+\theta_{a,k}=\arcsin\!\left(\sat_{[-1,1]}\!\left(\frac{s_a a_{i,k}}{g_0}\right)\right)-\theta_0,
+\end{equation}
+where $g_0=9.807\ \mathrm{m/s^2}$ and $\theta_0$ is the mounting offset. This relation assumes that the measured component is mainly due to gravity. Motor vibration and translational acceleration violate that assumption.
+
+The gyro supplies angular rate directly. A bias $\hat b_\omega$ is estimated while the arm is stationary, after which a complementary filter gives
+\begin{align}
+\widetilde{\omega}_k&=s_\omega\omega_{g,k}-\hat b_\omega,\\
+\hat\theta_k&=\alpha(\hat\theta_{k-1}+T_s\widetilde{\omega}_k)
++(1-\alpha)\theta_{a,k},\label{eq:fusion}\\
+\alpha&=\exp(-T_s/\tau_f).
+\end{align}
+A common first-order filter is applied to the gyro feedback to obtain $\hat\omega_k$. Numerical differentiation of the accelerometer angle is avoided. Sensor axes and signs must be verified by manually moving the arm before closed-loop operation.
+
+\subsection{PID control}
+Define the tracking error and integral state by
+\begin{equation}
+e_k=r_k-\hat\theta_k,\qquad z_{k+1}=z_k+T_s e_k.
+\end{equation}
+The PID controller uses derivative feedback on the measured rate:
+\begin{equation}
+u_{\mathrm{raw},k}=K_p e_k+K_i z_k-K_d\omega_{D,k},
+\label{eq:pid}
+\end{equation}
+where $\omega_D$ is an additional low-pass filtered gyro rate. This avoids a derivative kick caused by differentiating the square-wave reference. The gains determine the trade-off between speed, damping, and steady-state error; they do not by themselves account for actuator constraints.
+
+When clipping occurs, the integral state receives a back-calculation correction proportional to $u_{\mathrm{act}}-u_{\mathrm{raw}}$. The correction is disabled when $K_i=0$, allowing PD experiments. PWM rounding alone does not activate this correction away from the limits.
+
+\subsection{Integral LQR}
+For a reference that is constant between switches, define
+\begin{equation}
+\xi=\begin{bmatrix}e&v&z\end{bmatrix}^{T},\qquad v=-\omega.
+\end{equation}
+Then $\dot e=v$ and $\dot v=-dv-g_u u$. Let $A_e,B_e$ be the exact zero-order-hold discretisation of these two equations. The integral state uses the same forward update as the implementation, giving
+\begin{equation}
+\xi_{k+1}=\mathcal A\xi_k+\mathcal B u_k,
+\quad
+\mathcal A=\begin{bmatrix}A_e&0_{2\times1}\\ \begin{matrix}T_s&0\end{matrix}&1\end{bmatrix},
+\quad
+\mathcal B=\begin{bmatrix}B_e\\0\end{bmatrix}.
+\label{eq:augmented}
+\end{equation}
+At a reference switch, the first state additionally changes by the reference increment. No controller is given advance knowledge of the next switch.
+
+LQR minimises the nominal regulation cost
+\begin{equation}
+J=\sum_{k=0}^{\infty}\left(\xi_k^{T}Q\xi_k+u_k^{T}Ru_k\right),
+\end{equation}
+with $Q\succeq0$ and $R>0$. The stabilising Riccati solution satisfies
+\begin{align}
+P={}&Q+\mathcal A^{T}P\mathcal A\nonumber\\
+&-\mathcal A^{T}P\mathcal B(R+\mathcal B^{T}P\mathcal B)^{-1}
+\mathcal B^{T}P\mathcal A,
+\end{align}
+and the feedback law is
+\begin{equation}
+u_{\mathrm{raw},k}=-K\hat\xi_k,\qquad
+K=(R+\mathcal B^{T}P\mathcal B)^{-1}\mathcal B^{T}P\mathcal A.
+\end{equation}
+Here $\hat\xi=[r-\hat\theta,-\hat\omega,z]^T$. The integral state reduces constant positioning errors. The quadratic optimum applies to the unconstrained nominal model; clipping and antiwindup alter that ideal optimisation problem.
+
+\subsection{Full-state H-infinity control}
+The \hinf\ controller uses the same augmented states but includes an adversarial disturbance:
+\begin{equation}
+\xi_{k+1}=\mathcal A\xi_k+\mathcal B u_k+Ew_k.
+\end{equation}
+The implementation sets $E=25\mathcal B$, so a unit disturbance corresponds to a 25-count equivalent input disturbance in the design model. This scale is a design choice, not a measured uncertainty bound.
+
+The objective is to obtain a stabilising state-feedback law whose disturbance-to-performance gain is below $\gamma$. For zero initial state, the intended bound is
+\begin{equation}
+\sum_k\|\zeta_k\|^2<\gamma^2\sum_k\|w_k\|^2,\qquad
+\zeta_k=\begin{bmatrix}Q_h^{1/2}\xi_k\\R_h^{1/2}u_k\end{bmatrix}.
+\end{equation}
+The corresponding stage cost is $\xi^TQ_h\xi+u^TR_hu-\gamma^2w^Tw$, with $Q_h=T_sQ$ and $R_h=T_sR$.
+
+Let $G=[\mathcal B\ E]$ and $W_\gamma=\operatorname{diag}(R_h,-\gamma^2)$. The discrete game Riccati equation is
+\begin{align}
+P={}&Q_h+\mathcal A^TP\mathcal A\nonumber\\
+&-\mathcal A^TPG(W_\gamma+G^TPG)^{-1}G^TP\mathcal A.
+\end{align}
+The two feedback rows are obtained from
+\begin{equation}
+\begin{bmatrix}K_u\\K_w\end{bmatrix}
+=(W_\gamma+G^TPG)^{-1}G^TP\mathcal A,
+\qquad u_{\mathrm{raw}}=-K_u\hat\xi.
+\end{equation}
+The algorithm searches for a feasible $\gamma$ and then uses a 15\% margin above the feasible boundary. The Riccati equation is solved with MATLAB's \texttt{idare} routine~\cite{idare}.
+
+This is a full-state disturbance-attenuation design. It is not a mixed-sensitivity output-feedback design covering every uncertainty in the hardware. Its linear guarantee concerns the chosen nominal regulation model and disturbance channel. Reference jumps, motor lag, measurement errors, and saturation are assessed separately in simulation and experiments.
+
+\section{Problem Formulation}
+\subsection{Switching task}
+The arm is commanded between $+\theta_A$ and $-\theta_A$ using
+\begin{equation}
+r(t)=\theta_A(-1)^{\lfloor 2ft\rfloor}.
+\label{eq:reference}
+\end{equation}
+The frequency $f$ denotes complete square-wave cycles per second. A target change occurs every $T_h=1/(2f)$ seconds, so the transition rate is $2f$. Confusing these two quantities would produce a factor-of-two error in the reported switching frequency.
+
+The initial operating targets are $\theta_A=10^{\circ}$, inside an estimated-angle stop at $15^{\circ}$. The proposed search grid is
+\begin{equation}
+\mathcal F=\{0.05,0.10,0.15,0.20,0.30,0.40,0.50,0.65,0.80\}\ \mathrm{Hz}.
+\end{equation}
+This grid is a starting point. The useful region is refined after checking the measured actuator limits and the identified plant. Each controller uses identical targets, motor limits, sampling, and scoring rules. Tuning is fixed before a comparison block begins.
+
+\subsection{Settling and performance measures}
+A transition is successful if the estimated angle enters the band
+\begin{equation}
+|r(t)-\hat\theta(t)|\leq\varepsilon,\qquad \varepsilon=1^{\circ},
+\end{equation}
+and remains there until the next switch for at least $T_d=0.2$ s. Leaving the band again before the switch invalidates the earlier entry time. Missing samples or an incomplete half-period cannot be counted as a successful transition.
+
+Let $S_i\in\{0,1\}$ indicate success for transition $i$. The settled fraction is $p_s=N_t^{-1}\sum_i S_i$. A complete trial passes if $p_s\geq0.9$ and its timing and data continuity are acceptable. The first reference cycle is discarded. Settling time is measured from a switch to the last entry into the tolerance band, and its reported mean includes successful transitions only.
+
+The remaining measures are tracking RMSE,
+\begin{equation}
+e_{\mathrm{RMS}}=\sqrt{\frac{1}{N}\sum_{k=1}^{N}(r_k-\hat\theta_k)^2},
+\end{equation}
+maximum overshoot as a percentage of the full $2\theta_A$ step, mean absolute error during the final $T_d$ of each half-period, and the fraction of samples at an actuator limit. RMSE includes the switching transients; it is not a steady-state error measure.
+
+For method $j$, a tested maximum frequency is accepted only when every repeat at that frequency and every tested lower frequency passes. An isolated success at a higher frequency is insufficient. If the lowest tested frequency fails, no reliable frequency has been demonstrated on that grid; a software output of zero must not be interpreted as a measured physical bandwidth of zero.
+
+The word efficiency in the project objective refers to useful switching performance under limited control effort. Electrical efficiency cannot be determined from voltage and PWM alone. Measuring electrical energy would additionally require current measurements and evaluation of $\int V(t)I(t)\,dt$.
+
+\subsection{Actuator and battery controls}
+Before physical comparison, each simulated case is repeated with relaxed PWM limits while retaining motor lag, the plant, measurements, and angle stop. This diagnostic is never applied to the real motors. A large improvement with relaxed limits indicates that clipping contributes to failure. Similar responses establish only that PWM clipping is not dominant at that operating point; motor dynamics and the chosen tuning still affect performance.
+
+Voltage is recorded with the reference, angle, gyro rate, requested and applied commands, motor PWM, timestamps, and run status. Controller order should be rotated across repeated experimental blocks, and blocks should start at comparable charge. The intended physical protocol uses three repeats per condition. A run with a large voltage change is interpreted separately from a matched-voltage comparison. Loaded-voltage SOC is treated as an approximate indicator rather than a calibrated charge measurement.
+
+\subsection{Hardware execution}
+The common feedback loop is scheduled on the Arduino Nano 33 IoT at $T_s=0.01$ s. MATLAB selects trials and records data over Wi-Fi; it is outside the sample-by-sample feedback loop. PWM clipping, the angle stop, and the heartbeat watchdog remain active. The watchdog interval is 0.75 s, with host heartbeats sent approximately every 0.1 s. Battery voltage is logged without an automatic voltage cutoff.
+
+Board timestamps represent scheduled sample time. Host duration and target overrun detection must therefore be checked before interpreting a requested frequency as an achieved physical frequency. The host and deployed model must also use matching message formats. These checks concern the validity of an experimental record, rather than evidence that one controller is better than another.
+
+\section{Results}
+\subsection{Preliminary nominal simulation}
+Table~\ref{tab:results} presents the constrained results from an archived MATLAB run at $f=0.1$ Hz. Each method was run once for five cycles, using the parameters in Section~\ref{sec:numerical}. Discarding the first cycle leaves eight evaluated transitions. These are computed simulation results, not measurements from the physical bi-copter. They are included as a preliminary numerical example rather than as the completed three-repeat frequency campaign.
+
+\begin{table}[htbp]
+\caption{Recorded nominal simulation at 0.1 Hz}
+\label{tab:results}
+\centering
+\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Measure & PID & LQR & \hinf \\
+\midrule
+Settled transitions & 7/8 & 8/8 & 8/8 \\
+Mean settling time (s) & 4.253 & 3.640 & 4.584 \\
+Angle RMSE ($^{\circ}$) & 5.576 & 5.291 & 5.088 \\
+Maximum overshoot (\%) & 11.62 & 14.78 & 12.95 \\
+Tail mean absolute error ($^{\circ}$) & 0.754 & 0.477 & 0.789 \\
+Saturated samples (\%) & 0.00 & 0.00 & 0.75 \\
+Reliable at this frequency & No & Yes & Yes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The PID baseline completes the run but misses the dwell criterion on one transition, giving $p_s=0.875$. LQR and \hinf\ both satisfy the criterion for all transitions. LQR has the shortest mean settling time and the smallest tail error in this example. The \hinf\ controller has the lowest overall RMSE, while PID has the smallest maximum overshoot. The measures therefore describe different aspects of the response and do not give one method the best value in every category.
+
+The settling-time means require care: PID's mean excludes its failed transition. A smaller conditional mean would not compensate for a lower successful-transition fraction. The pass/fail result and the time statistics must be read together.
+
+PID and LQR do not reach the PWM rails in this case. Their paired ideal-limit runs produce the same recorded metrics. Relaxing the \hinf\ limits reduces its RMSE from approximately $5.088^{\circ}$ to $5.084^{\circ}$ and leaves all eight transitions successful. Thus the observed difference at 0.1 Hz is not dominated by PWM clipping. This conclusion is local to the reported tuning, amplitude, model, and frequency.
+
+One successful frequency does not establish a maximum. The present results also do not show that the \hinf\ controller is uniformly more robust, or that the LQR controller will remain faster after physical identification. A completed frequency sweep with repeated, matched conditions is needed to test those claims.
+
+\subsection{Initial physical PID trial}
+The commissioning PID record inspected for this draft contains 111 samples from an attempt with a $+10^{\circ}$ initial target. The estimated angle starts at approximately $-0.08^{\circ}$. At a scheduled trial time of 1.10 s it reaches $20.20^{\circ}$, exceeding the configured $15^{\circ}$ limit, and both PWM commands become zero. The terminal status is the angle-stop status. The first reference reversal would have occurred at 5 s, so the run contains no completed switching cycle suitable for the proposed comparison.
+
+This observation confirms that communication, calibration, and motor-command execution progressed far enough to start the run. It does not validate the assumed plant. The initial response moves slightly opposite to the commanded direction, and the accelerometer-only angle differs substantially from the fused estimate near the stop. Actuator polarity, sensor axes and signs, vibration effects, and the model parameters should therefore be checked before further closed-loop comparisons. The available trace does not uniquely identify which of these effects caused the excursion.
+
+The reported $20.20^{\circ}$ is an estimated angle at the recorded stop event, not an independently measured mechanical angle. Likewise, the hardware voltage conversion has not yet been validated against an external measurement. No experimental SOC, energy-efficiency, or maximum-frequency conclusion is drawn from this aborted trial. Its partial record is retained as commissioning evidence rather than presented as a successful controller test.
+
+\section{Numerical Examples/Simulations}
+\label{sec:numerical}
+\subsection{Parameters and simulation model}
+The preliminary example uses the assumed parameters in Table~\ref{tab:parameters}. In particular, $I$, $b$, and $k_{\mathrm{PWM}}$ have not been established by a validated physical identification experiment. They define a reproducible numerical test case.
+
+\begin{table}[htbp]
+\caption{Nominal numerical-example parameters}
+\label{tab:parameters}
+\centering
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Quantity & Value \\
+\midrule
+Inertia $I$ & $0.006\ \mathrm{kg\,m^2}$ \\
+Rotor distance $L$ & $0.18\ \mathrm{m}$ \\
+Damping $b$ & $0.0021\ \mathrm{N\,m\,s/rad}$ \\
+Local thrust slope $k_{\mathrm{PWM}}$ & $0.0018\ \mathrm{N/count}$ \\
+Motor time constant $\tau_m$ & $0.08\ \mathrm{s}$ \\
+Sample interval $T_s$ & $0.01\ \mathrm{s}$ \\
+Target magnitude $\theta_A$ & $10^{\circ}$ \\
+PWM base; trim & 80; 0 counts \\
+PWM limits & 0 to 160 counts per motor \\
+Angle fusion time constant $\tau_f$ & $0.5\ \mathrm{s}$ \\
+Common gyro-filter time constant & $0.025\ \mathrm{s}$ \\
+Simulated voltage & 8.1 to 7.9 V per trial \\
+Nominal model voltage & 7.4 V \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The simulation includes a first-order motor state $a$ in equivalent differential PWM units:
+\begin{align}
+\dot\theta&=\omega,\\
+\dot\omega&=-d\omega+g_u a,\\
+\tau_m\dot a&=-a+\eta(V)u_{\mathrm{act}}+d_u(t),
+\end{align}
+where $\eta(V)=(V/7.4)^2$ and $d_u(t)=0.5\sin(2\pi\,0.37t)$ counts. The voltage exponent is an assumed local approximation to thrust variation, not an experimentally fitted battery law. Exact zero-order-hold integration is used for the continuous motor-and-arm model between controller updates.
+
+Independent simulated sensor noise has standard deviations of $0.8^{\circ}$ for the accelerometer-derived angle and $0.3^{\circ}$/s for the gyro rate. A gyro bias of $0.7^{\circ}$/s is included before calibration. A common random-number seed is used across controllers for the same condition. Voltage decreases linearly over each trial, with the same trace for every method.
+
+The PID gains are $K_p=160$, $K_i=50$, and $K_d=75$, with an additional derivative filter time constant of 0.04 s. LQR uses $Q=\operatorname{diag}(300,15,100)$ and $R=0.01$. The \hinf\ design uses the same relative state and input penalties, scaled by $T_s$, together with $E=25\mathcal B$ and the 15\% gamma margin. These are initial design choices; they have not been jointly optimised for maximum switching frequency.
+
+\subsection{Illustrative response}
+Figure~\ref{fig:responses} is refreshed automatically by the MATLAB plotting function and shows the latest available simulation response or matching controller comparison. Each panel identifies its controller and frequency. The numerical table and discussion above describe the archived nominal example; later runs can use different settings and should be interpreted using their saved configuration and summary.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{simulation_responses.png}
+\caption{Latest simulation responses, replaced automatically after each simulation or plot refresh. The horizontal axis is trial time; panels identify the controllers and frequencies shown.}
+\label{fig:responses}
+\end{figure}
+
+\subsection{An actuator-scale switching estimate}
+For an ideal undamped double integrator with bounded angular acceleration $a_{\max}$, a rest-to-rest step of size $\Delta\theta$ has the bang--bang movement time
+\begin{equation}
+T_{\mathrm{bb}}=2\sqrt{\frac{\Delta\theta}{a_{\max}}}.
+\end{equation}
+Using the nominal-voltage values $g_u=0.054$ and $|u|\leq160$ gives $a_{\max}=8.64\ \mathrm{rad/s^2}$. A $20^{\circ}$ transition then has $T_{\mathrm{bb}}\simeq0.402$ s. Adding the 0.2 s dwell gives an idealised cycle-frequency scale of approximately
+\begin{equation}
+f_{\mathrm{scale}}=\frac{1}{2(T_{\mathrm{bb}}+T_d)}\simeq0.83\ \mathrm{Hz}.
+\end{equation}
+This calculation describes the ideal double-integrator example, not a certified limit for the real rig. Motor lag, friction, sensing, uncertainty, and controller dynamics change the feasible performance. Its purpose is to show why a high-frequency comparison should first inspect actuator feasibility rather than interpreting every tracking failure as a controller defect.
+
+\subsection{Further comparisons and model validation}
+The planned uncertainty study scales $(I,k_{\mathrm{PWM}},\tau_m)$ by $(1,1,1)$, $(1.2,0.8,1.3)$, and $(0.8,1.2,0.7)$. These combinations represent a nominal plant and two illustrative deviations; they are not a measured uncertainty set. Each constrained run is paired with an ideal-limit run. Frequencies at which all methods clip for a substantial part of the record are unsuitable for drawing a strong conclusion about relative controller quality.
+
+Physical identification should estimate $b/I$, $Lk_{\mathrm{PWM}}/I$, and $\tau_m$ from measured applied commands and the angle/rate response. These measurements do not separately identify $I$ and the thrust constant without additional information. A portion of the data should be reserved for free-run validation, with residuals checked for unmodelled dynamics and timing errors. The final tuning and frequency range should then be recomputed from the validated model and evaluated in matched-voltage physical trials.
+
+\balance
+\section{Conclusion}
+A common procedure has been established for comparing PID, integral LQR, and full-state \hinf\ control during repeated bi-copter position changes. It combines a dwell-based settling rule with identical actuator limits, gyro-based rate feedback, saturation diagnostics, and voltage records. In the available nominal simulation at 0.1 Hz, LQR and \hinf\ satisfy all evaluated transitions, while PID misses one. The small saturation fraction and the paired ideal-limit results show that PWM clipping is not the dominant limitation in this particular example.
+
+The physical PID attempt reaches the estimated-angle stop before completing a reference cycle. Consequently, the available evidence supports a numerical comparison and an implementation diagnosis, but not an experimental maximum-frequency ranking. Completing the project requires checking actuator and sensor polarity, validating the plant and voltage measurements, fixing the controller tuning before testing, and collecting repeated frequency sweeps under comparable battery conditions. The hypothesis that LQR or \hinf\ permits faster reliable physical switching remains open.
+
+\renewcommand{\refname}{Bibliography}
+\begin{thebibliography}{9}
+\bibitem{enikov}
+E.~T. Enikov, ``System identification and control design experiments with the Arduino-based bi-copter hardware,'' project code and laboratory instructions. [Online]. Available: \url{https://github.com/eenikov/Arduino-based-bi-copter-experiments}. Accessed: Dec. 10, 2026.
+
+\bibitem{bicopshield}
+J.~Boldock{\'y}, A.~Mikul{\'a}{\v{s}}ov{\'a}, E.~T. Enikov, and M.~Gulan, ``BicopShield: A twin-rotor portable laboratory for control engineering education,'' in \emph{Proc. IEEE Global Engineering Education Conference (EDUCON)}, 2025, doi: \href{https://doi.org/10.1109/EDUCON62633.2025.11016443}{10.1109/EDUCON62633.2025.11016443}.
+
+\bibitem{astrom}
+K.~J. {\AA}str{\"o}m and R.~M. Murray, \emph{Feedback Systems: An Introduction for Scientists and Engineers}, 2nd~ed. Princeton, NJ, USA: Princeton University Press, 2021. [Online]. Available: \url{https://fbsbook.org/}.
+
+\bibitem{basar}
+T.~Ba{\c{s}}ar and P.~Bernhard, \emph{H-Infinity-Optimal Control and Related Minimax Design Problems: A Dynamic Game Approach}, 2nd~ed. Boston, MA, USA: Birkh{\"a}user, 1995.
+
+\bibitem{idare}
+The MathWorks, Inc., ``idare---Implicit solver for discrete-time algebraic Riccati equations,'' Control System Toolbox documentation. [Online]. Available: \url{https://www.mathworks.com/help/control/ref/idare.html}. Accessed: Dec. 10, 2026.
+\end{thebibliography}
+\end{document}
+
+
