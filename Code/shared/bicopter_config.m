@@ -7,7 +7,7 @@ c.reference.cycles = 5;
 c.reference.repeats = 1;
 
 % Controller tuning. Q weights angle, rate and integral error.
-c.pid.Kp = 160;
+c.pid.Kp = 20;
 c.pid.Ki = 50;
 c.pid.Kd = 75;
 c.lqr.Q = diag([300 15 100]);
