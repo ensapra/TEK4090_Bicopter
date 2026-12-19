@@ -333,6 +333,9 @@ The stop angles are estimated angles, not independently measured mechanical angl
 \label{fig:hardware-response}
 \end{figure}
 
+\subsection{Physical switching sweeps}
+\emph{[Add measured PID/LQR sweep traces and a compact table here: repeats per controller, battery voltage and test conditions, last passing frequency (or none), and first failing frequency with settled and total error. Record actuator clipping or any safety stop; mark incomplete runs explicitly.]}
+
 \section{Numerical Examples/Simulations}
 \label{sec:numerical}
 \subsection{Parameters and simulation model}
@@ -400,6 +403,8 @@ In simulation on the nominal \simVoltage~V plant, PID with its original gains pa
 The closed-loop poles explain why those gains matter. The original PID gains leave a slow oscillation, while the LQR gains leave a faster decay without one. The resulting settling time predicts the switching limit on the nominal plant. The estimate can fail when a late swing stays close to the tolerance, as it did for the original PID on the slower plant. LQR gives a systematic way to choose the gains, but its weights are still a design choice.
 
 These limits belong to the simplified plant and its assumed parameters. A separate simulation on the original Simscape assembly used the same $\pm10^{\circ}$ reference and settling criterion. The saved results show PID passing through 0.025~Hz and failing at 0.030~Hz; LQR passed through 0.030~Hz and failed at 0.035~Hz. These are separate original-model results, not part of the simplified-plant sweep. The current workflow configures variable-step $\texttt{ode23t}$ with $\texttt{RelTol}=10^{-6}$ and maximum step $T_s$; the saved MAT files do not record the solver settings, so this configuration cannot be verified as the setting used for those results.
+
+\emph{[Add a concise hardware comparison here: compare measured PID/LQR pass--fail brackets under matched conditions; explain observed failures only with trace evidence such as clipping or error; compare measured brackets with the simulated brackets above; report run-to-run uncertainty.]}
 
 \setlength{\parskip}{0pt}
 \renewcommand{\refname}{Bibliography}
