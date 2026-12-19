@@ -1,1 +1,7 @@
-results/
+results/*
+!results/simulation/
+results/simulation/*
+# The paper reads these images and numbers.
+!results/simulation/*.png
+!results/simulation/*_numbers.tex
+build/

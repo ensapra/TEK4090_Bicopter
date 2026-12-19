@@ -16,7 +16,7 @@ existing = isfile(path);
 if existing, load_system(path); Simulink.BlockDiagram.deleteContents(name); else, new_system(name); end
 set_param(name,'SolverType','Fixed-step','Solver','FixedStepDiscrete','FixedStep',num2str(c.Ts,17),'StopTime',num2str(c.sensor.calibrationTime+0.3+c.reference.cycles/c.sim.frequency));
 add_block('simulink/User-Defined Functions/MATLAB Function',[name '/Control and safety'],'Position',[460 100 640 250]);
-script = sprintf('function [pwm,telemetry] = step(accel,gyro,adc,command,fresh)\npersistent s\nif isempty(s), s = target_step(); end\np = %s;\nA = reshape(%s,[2 2 3]);\nB = reshape(%s,[2 2 3]);\nC = reshape(%s,[1 2 3]);\nD = reshape(%s,[1 2 3]);\naw = %s;\n[s,pwm,telemetry] = target_step(s,accel,gyro,adc,command,fresh,p,A,B,C,D,aw);\nend',parameters,mat2str(A(:)',17),mat2str(B(:)',17),mat2str(C(:)',17),mat2str(D(:)',17),mat2str(aw,17));
+script = sprintf('function [pwm,telemetry] = step(accel,gyro,adc,command,fresh)\npersistent s\nif isempty(s), s = target_step(); end\np = %s;\nA = reshape(%s,%s);\nB = reshape(%s,%s);\nC = reshape(%s,%s);\nD = reshape(%s,%s);\naw = %s;\n[s,pwm,telemetry] = target_step(s,accel,gyro,adc,command,fresh,p,A,B,C,D,aw);\nend',parameters,mat2str(A(:)',17),mat2str(size(A)),mat2str(B(:)',17),mat2str(size(B)),mat2str(C(:)',17),mat2str(size(C)),mat2str(D(:)',17),mat2str(size(D)),mat2str(aw,17));
 set_chart([name '/Control and safety'],script);
 if hardware
     source = fullfile(root,'..','Experiments','Bicopter_Hardware_Experiments','Bicopter_OpenLoop.slx');
@@ -59,10 +59,10 @@ if hardware
     add_line(name,'Command/1','Control and safety/4','autorouting','on');
     add_line(name,'Command/2','Control and safety/5','autorouting','on');
 else
-    g = c.model.arm*c.model.thrustPerPWM/c.model.inertia;
-    Ac = [0 1 0;0 -c.model.damping/c.model.inertia g;0 0 -1/c.model.motorTau];
-    M = expm([Ac [0;0;1/c.model.motorTau];zeros(1,4)]*c.Ts);
-    add_block('simulink/Discrete/Discrete State-Space',[name '/Motor lag and arm'],'A',mat2str(M(1:3,1:3),17),'B',mat2str(M(1:3,4),17),'C','[1 0 0;0 1 0]','D','[0;0]','SampleTime',num2str(c.Ts),'Position',[840 65 990 140]);
+    [Ap,Bp,x0] = plant_model(c.model,c.Ts);
+    add_block('simulink/Discrete/Discrete State-Space',[name '/Motor lag and arm'],'A',mat2str(Ap,17),'B',mat2str(Bp,17),'C',mat2str(eye(2,numel(x0))),'D','zeros(2)','InitialCondition',mat2str(x0,17),'SampleTime',num2str(c.Ts),'Position',[840 65 990 140]);
+    add_block('simulink/Sources/Constant',[name '/Gravity offset'],'Value','1','Position',[700 150 730 180]);
+    add_block('simulink/Signal Routing/Mux',[name '/Plant inputs'],'Inputs','2','Position',[805 80 810 125]);
     add_block('simulink/User-Defined Functions/MATLAB Function',[name '/PWM difference'],'Position',[700 70 780 120]);
     set_chart([name '/PWM difference'],sprintf('function u = difference(pwm)\nu = pwm(1)-pwm(2)-%s;\nend',mat2str(2*c.motor.trim,17)));
     add_block('simulink/User-Defined Functions/MATLAB Function',[name '/Ideal IMU'],'Position',[170 20 320 80]);
@@ -77,7 +77,9 @@ else
     add_block('simulink/Sources/Constant',[name '/Fresh command'],'Value','1','Position',[285 365 320 395]);
     add_block('simulink/Sinks/To Workspace',[name '/Telemetry'],'VariableName','telemetry','SaveFormat','Array','Position',[800 235 960 280]);
     add_line(name,'Control and safety/1','PWM difference/1','autorouting','on');
-    add_line(name,'PWM difference/1','Motor lag and arm/1','autorouting','on');
+    add_line(name,'PWM difference/1','Plant inputs/1','autorouting','on');
+    add_line(name,'Gravity offset/1','Plant inputs/2','autorouting','on');
+    add_line(name,'Plant inputs/1','Motor lag and arm/1','autorouting','on');
     add_line(name,'Motor lag and arm/1','Ideal IMU/1','autorouting','on');
     add_line(name,'Ideal IMU/1','Control and safety/1','autorouting','on');
     add_line(name,'Ideal IMU/2','Control and safety/2','autorouting','on');

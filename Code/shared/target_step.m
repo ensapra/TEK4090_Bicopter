@@ -14,6 +14,8 @@ s.elapsed = 0;
 s.running = false;
 s.fault = 0;
 s.command = zeros(1,8);
+s.stageStart = 0;
+s.stageFrequency = 0;
 pwm = zeros(1,2);
 logrow = zeros(1,18);
 return
@@ -29,7 +31,7 @@ if fresh ~= 0
     s.command = double(reshape(command,1,8));
 end
 cmd = s.command;
-valid = all(isfinite(cmd)) && cmd(1) > 0 && mod(cmd(1),1) == 0 && cmd(2) >= 1 && cmd(2) <= 4 && mod(cmd(2),1) == 0 && cmd(3) > 0 && cmd(3) < 1/(2*dt) && cmd(4) > 0 && cmd(4) < p.angle && cmd(5) > 0 && cmd(7) >= 0 && cmd(7) <= p.excitation && (cmd(8) == 0 || cmd(8) == 1);
+valid = all(isfinite(cmd)) && cmd(1) > 0 && mod(cmd(1),1) == 0 && ((cmd(2) >= 1 && cmd(2) <= size(A,3)) || cmd(2) == 4) && mod(cmd(2),1) == 0 && cmd(3) > 0 && cmd(3) < 1/(2*dt) && cmd(4) > 0 && cmd(4) < p.angle && cmd(5) > 0 && cmd(7) >= 0 && cmd(7) <= p.excitation && (cmd(8) == 0 || cmd(8) == 1);
 if cmd(8) == 0
     s.running = false;
     s.fault = 0;
@@ -53,8 +55,16 @@ s.rate = exp(-dt/p.rateTau)*s.rate+(1-exp(-dt/p.rateTau))*rate;
 if cmd(8) == 1 && fresh ~= 0 && cmd(1) ~= s.id && s.fault == 0
     s.id = cmd(1);
     s.elapsed = 0;
+    s.stageStart = 0;
+    s.stageFrequency = 0;
     s.x(:) = 0;
     if ~valid, s.fault = 7; elseif ~s.calibrated, s.fault = 6; else, s.running = true; end
+end
+% Field 6 enables staged sweep behavior. A fresh frequency update starts a
+% new local stage clock while leaving controller and plant state untouched.
+if s.running && fresh ~= 0 && cmd(6) > 0 && cmd(3) ~= s.stageFrequency
+    s.stageStart = s.elapsed;
+    s.stageFrequency = cmd(3);
 end
 if s.running
     if ~valid, s.fault = 7; end
@@ -70,8 +80,15 @@ applied = 0;
 sat = 0;
 pwm = zeros(1,2);
 if s.running
-    reference = cmd(4)*(1-2*mod(floor((s.elapsed+1e-9)*2*cmd(3)),2));
-    m = min(3,max(1,round(cmd(2))));
+    stageElapsed = s.elapsed-s.stageStart;
+    referenceTime = s.elapsed;
+    if cmd(6) > 0, referenceTime = stageElapsed; end
+    halfCycle = floor((referenceTime+1e-9)*2*cmd(3));
+    if cmd(6) > 0
+        halfCycle = min(halfCycle,max(0,round(2*cmd(3)*cmd(6))-1));
+    end
+    reference = cmd(4)*(1-2*mod(halfCycle,2));
+    m = cmd(2);
     measurement = [reference-s.angle;-s.rate];
     if cmd(2) == 4
         k = floor((s.elapsed+1e-9)/p.holdTime);

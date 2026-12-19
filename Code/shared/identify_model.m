@@ -16,24 +16,28 @@ split = floor(0.65*n);
 y = [t.Angle t.GyroRate];
 u = t.AppliedControl.*(t.Voltage/c.battery.nominal).^c.battery.exponent;
 scale = max(std(y(1:split,:),0,1),[deg2rad(1) deg2rad(2)]);
-guess = log([c.model.damping/c.model.inertia c.model.arm*c.model.thrustPerPWM/c.model.inertia c.model.motorTau]);
+% One lag stands for both motors. The last value is the rest angle.
+m = c.model;
+guess = [log([m.damping m.arm*mean(m.thrustPerPWM) max(m.gravity,1e-3*m.inertia)]/m.inertia) log(mean(m.motorTau)) m.restAngle];
 cost = @(q) fit_cost(q,u(1:split),y(1:split,:),scale,c.Ts);
 options = optimset('Display','off','MaxIter',1000,'MaxFunEvals',3000,'TolX',1e-7,'TolFun',1e-7);
 [q,value,exitflag] = fminsearch(cost,guess,options);
-parameters = exp(q);
+parameters = [exp(q(1:4)) q(5)];
 predicted = predict(parameters,u,y(1,:),c.Ts);
 validation = split+1:n;
 denominator = norm(y(validation,1)-mean(y(validation,1)));
 fitPercent = 100*(1-norm(y(validation,1)-predicted(validation,1))/max(eps,denominator));
-report = struct('dampingRate',parameters(1),'angularGain',parameters(2),'motorTau',parameters(3),'fitPercent',fitPercent,'objective',value,'exitflag',exitflag,'trainingSamples',split,'validationSamples',n-split,'validationRMSE_deg',rad2deg(sqrt(mean((predicted(validation,1)-y(validation,1)).^2))));
-report.validated = exitflag > 0 && fitPercent >= 60 && parameters(3) < 1 && parameters(3) > c.Ts/4;
+report = struct('dampingRate',parameters(1),'angularGain',parameters(2),'stiffness',parameters(3),'motorTau',parameters(4),'restAngle',parameters(5),'fitPercent',fitPercent,'objective',value,'exitflag',exitflag,'trainingSamples',split,'validationSamples',n-split,'validationRMSE_deg',rad2deg(sqrt(mean((predicted(validation,1)-y(validation,1)).^2))));
+report.validated = exitflag > 0 && fitPercent >= 60 && parameters(4) < 1 && parameters(4) > c.Ts/4;
 c.model.damping = parameters(1)*c.model.inertia;
 c.model.thrustPerPWM = parameters(2)*c.model.inertia/c.model.arm;
-c.model.motorTau = parameters(3);
+c.model.gravity = parameters(3)*c.model.inertia;
+c.model.motorTau = parameters(4);
+c.model.restAngle = parameters(5);
 c.model.identified = report.validated && isfield(trial,'source') && trial.source == "hardware";
 report.source = "unspecified";
 if isfield(trial,'source'), report.source = trial.source; end
-c.model.source = "Grey-box fit of b/I, L*kPWM/I and motor lag; inertia remains an assumed/measured value";
+c.model.source = "Grey-box fit of b/I, L*kPWM/I, gravity/I, rest angle and one motor lag; inertia remains an assumed/measured value";
 if ~isfolder(c.output), mkdir(c.output); end
 save(fullfile(c.output,'identified_config.mat'),'c','report');
 disp(report);
@@ -45,21 +49,21 @@ xlabel('Time (s)'); ylabel('Angle (deg)'); legend('Measured','Model'); grid on;
 end
 
 function cost = fit_cost(q,u,y,scale,dt)
-params = exp(q);
-if any(~isfinite(params)) || any(params < [1e-4 1e-5 dt/10]) || any(params > [20 10 2]), cost = 1e12; return; end
+params = [exp(q(1:4)) q(5)];
+if any(~isfinite(params)) || any(params < [1e-4 1e-5 1e-6 dt/10 -0.5]) || any(params > [20 10 1000 10 0.5]), cost = 1e12; return; end
 yp = predict(params,u,y(1,:),dt);
 residual = (yp-y)./scale;
 cost = mean(residual.^2,'all');
 end
 
 function y = predict(params,u,initial,dt)
-a = [0 1 0;0 -params(1) params(2);0 0 -1/params(3)];
-m = expm([a [0;0;1/params(3)];zeros(1,4)]*dt);
+model = struct('inertia',1,'arm',1,'damping',params(1),'thrustPerPWM',params(2),'gravity',params(3),'motorTau',params(4),'restAngle',params(5));
+[A,B] = plant_model(model,dt);
 x = [initial(:);0];
 y = zeros(numel(u),2);
 for k = 1:numel(u)
     y(k,:) = x(1:2)';
-    x = m(1:3,1:3)*x+m(1:3,4)*u(k);
+    x = A*x+B*[u(k);1];
 end
 end
 
