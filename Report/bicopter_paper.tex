@@ -7,23 +7,25 @@
 \usepackage{float}
 \usepackage{booktabs,tabularx}
 \graphicspath{{figures/}{Report/figures/}}
-% Simulation images and numbers come straight from the latest MATLAB runs, so
-% rerunning a launcher and recompiling updates them. Works from Report/ or the root.
+% Regenerate the paper's comparison images and numbers with compare_simulate,
+% and the gain-study outputs with simulate_gain_study, then recompile.
+% simulate_pid and simulate_lqr save only their own results and plots.
+% Works from Report/ or the repository root.
 \IfFileExists{Code/shared/bicopter_config.m}{\newcommand{\simdir}{Code/results/simulation/}}{\newcommand{\simdir}{../Code/results/simulation/}}
 \newcommand{\needsim}[2]{\IfFileExists{\simdir#1}{}{%
   \errmessage{Missing \simdir#1. Run #2 in MATLAB, then recompile}\stop}}
-\needsim{comparison_numbers.tex}{simulate_pid and simulate_lqr}
-\needsim{comparison_responses.png}{simulate_pid and simulate_lqr}
-\needsim{comparison_performance.png}{simulate_pid and simulate_lqr}
+\needsim{comparison_numbers.tex}{compare_simulate}
+\needsim{comparison_responses.png}{compare_simulate}
+\needsim{comparison_performance.png}{compare_simulate}
 \needsim{gain_study_numbers.tex}{simulate_gain_study}
 \needsim{gain_study.png}{simulate_gain_study}
 \input{\simdir comparison_numbers}
 \input{\simdir gain_study_numbers}
 \ifdefined\simDampingRate\else
-  \errmessage{Simulation results predate the Live Script model. Run simulate_pid, simulate_lqr and simulate_gain_study in MATLAB, then recompile}\stop
+  \errmessage{Simulation results predate the Live Script model. Run compare_simulate and simulate_gain_study in MATLAB, then recompile}\stop
 \fi
 \ifx\simSettings\gainSettings\else
-  \errmessage{The comparison and the gain study used different settings. Run simulate_pid, simulate_lqr and simulate_gain_study in MATLAB, then recompile}\stop
+  \errmessage{The comparison and the gain study used different settings. Run compare_simulate and simulate_gain_study in MATLAB, then recompile}\stop
 \fi
 \usepackage[hidelinks]{hyperref}
 
@@ -238,8 +240,8 @@ Clipped samples at failure & \simPidClipped\% & \simLqrClipped\% \\
 
 \begin{figure*}[!tp]
 \centering
-\includegraphics[width=0.68\textwidth]{\simdir comparison_performance.png}
-\caption{Tracking performance across the nominal sweeps. The lower-left panel shows the worst error during the dwell window. Crosses mark the first failed stages. Both controllers have the same settled fraction at every stage, so their curves overlap in the lower-right panel. Mean settling time uses only the transitions that settle.}
+\includegraphics[width=0.95\textwidth]{\simdir comparison_performance.png}
+\caption{Tracking performance across the nominal sweeps. Dotted vertical lines mark the tested frequencies, labelled on the horizontal axes. The lower-left panel shows the worst error during the dwell window. Crosses mark the first failed stages. Both controllers have the same settled fraction at every stage, so their curves overlap in the lower-right panel. Mean settling time uses only the transitions that settle.}
 \label{fig:simulation-performance}
 \end{figure*}
 

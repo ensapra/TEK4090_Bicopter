@@ -52,10 +52,12 @@ end
 end
 
 function fig = plot_performance(s,c,methods,selected)
-fig = figure;
+fig = figure('Position',[100 100 1100 760]);
 tiledlayout(fig,2,2);
 fields = {'RMSE_deg','SettlingTime','WorstTailError','SettledFraction'};
 labels = {'Angle RMSE (deg)','Settling time (s)','Worst tail |angle error| (deg)','Settled transition fraction'};
+frequencies = unique(s.Frequency(vertcat(selected.rows)));
+frequencies = frequencies(isfinite(frequencies));
 for k = 1:4
     nexttile;
     hold on;
@@ -74,6 +76,17 @@ for k = 1:4
     xlabel('Square-wave cycle frequency (Hz)');
     ylabel(labels{k});
     grid on;
+    set(gca,'FontSize',11,'XGrid','off');
+    xticks(frequencies);
+    xticklabels(compose('%.4g',frequencies));
+    xtickangle(0);
+    for frequency = frequencies(:)'
+        xline(frequency,':','Color',[.65 .65 .65],'HandleVisibility','off');
+    end
+    if numel(frequencies)>1
+        padding = 0.05*(max(frequencies)-min(frequencies));
+        xlim([min(frequencies)-padding max(frequencies)+padding]);
+    end
     if strcmp(fields{k},'SettledFraction')
         yline(c.criteria.requiredTransitionFraction,'k--', ...
             sprintf('Pass threshold %.0f%%',100*c.criteria.requiredTransitionFraction), ...
@@ -205,13 +218,19 @@ end
 function plot_transitions(q,c)
 % Overlay the evaluated transitions as signed error past the new target.
 t=q.data; tr=q.metrics.transitions; hp=1/(2*q.frequency); tol=rad2deg(c.criteria.tolerance); hold on;
+yExtent=4*tol;
 for n=1:height(tr)
     ix=t.TrialTime>=tr.Start(n)-1e-8 & t.TrialTime<tr.Start(n)+hp-1e-8 & t.Status==2;
     color=[.2 .45 .75]; if ~tr.Settled(n), color=[.85 .2 .1]; end
-    if any(ix), plot(t.TrialTime(ix)-tr.Start(n),-rad2deg(t.Error(ix)).*sign(t.Reference(ix)),'Color',color); end
+    if any(ix)
+        err=-rad2deg(t.Error(ix)).*sign(t.Reference(ix));
+        plot(t.TrialTime(ix)-tr.Start(n),err,'Color',color);
+        finiteError=err(isfinite(err));
+        if ~isempty(finiteError), yExtent=max(yExtent,1.05*max(abs(finiteError))); end
+    end
 end
 yline([-tol tol],'k--'); xline(hp-c.criteria.dwell,'k:');
-xlim([0 hp]); ylim(4*tol*[-1 1]); grid on;
+xlim([0 hp]); ylim(yExtent*[-1 1]); grid on;
 xlabel('Time after switch (s)'); ylabel('Angle error (deg)');
 title(sprintf('%s at %.3g Hz: %d of %d settled',q.method,q.frequency,sum(tr.Settled),height(tr)));
 end
