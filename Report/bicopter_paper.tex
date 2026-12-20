@@ -100,11 +100,11 @@ We filter the bias-corrected gyro rate once more to get $\hat\omega_k$, the rate
 \subsection{PID control}
 The proportional term responds to the current angle error. The integral term accumulates that error and corrects a persistent offset~\cite{pidbook}. Between clipping events, the error and integral state are
 \begin{equation}
-e_k=r_k-\hat\theta_k,\qquad z_{k+1}=z_k+T_s e_k.
+\hat e_k=r_k-\hat\theta_k,\qquad z_{k+1}=z_k+T_s\hat e_k.
 \end{equation}
 The derivative term uses the measured rate:
 \begin{equation}
-u_{\mathrm{raw},k}=K_p e_k+K_i z_k-K_d\omega_{D,k},
+u_{\mathrm{raw},k}=K_p\hat e_k+K_i z_k-K_d\omega_{D,k},
 \label{eq:pid}
 \end{equation}
 Here $\omega_D$ is the gyro rate after an extra low-pass filter. The extra filter reduces noise. Taking the derivative from the measured rate avoids a kick when the square-wave target changes.
@@ -112,9 +112,9 @@ Here $\omega_D$ is the gyro rate after an extra low-pass filter. The extra filte
 If the PWM clips, the command we can apply differs from the command the controller asks for. We feed $u_{\mathrm{act}}-u_{\mathrm{raw}}$ back into the integrator to limit windup~\cite{windup}. With $K_i=0$, the controller runs as PD. Ordinary rounding away from the limits leaves the integral update as written above.
 
 \subsection{Integral LQR}
-We add the integral of the tracking error to the state so LQR can correct a persistent offset. Between switches, the target $r$ is constant. The augmented state is
+We add the integral of the tracking error to the state so LQR can correct a persistent offset. For the design, use the true angle $\theta$ and rate $\omega$. Between switches the target $r$ is constant, and the augmented state is
 \begin{equation}
-\xi=\begin{bmatrix}e&v&z\end{bmatrix}^{T},\qquad v=-\omega.
+\xi=\begin{bmatrix}e&v&z\end{bmatrix}^{T},\qquad e=r-\theta,\quad v=-\omega.
 \end{equation}
 Then $\dot e=v$ and $\dot v=-ke-dv-g_u u+kr$. The target contributes a constant offset $kr$. We discretise the state and input terms with a zero-order hold to get $A_e,B_e$, and add the same forward integral update used by PID. The nominal regulation model is
 \begin{equation}
@@ -140,13 +140,13 @@ and the feedback law is
 u_{\mathrm{raw},k}=-K\hat\xi_k,\qquad
 K=(R+\mathcal B^{T}P\mathcal B)^{-1}\mathcal B^{T}P\mathcal A.
 \end{equation}
-In the controller, $\hat\xi=[r-\hat\theta,-\hat\omega,z]^T$. The optimisation assumes an unconstrained input. The implemented loop applies PWM limits and corrects integral windup after computing the command.
+The controller uses $\hat\xi=[\hat e,-\hat\omega,z]^T$, with $\hat e=r-\hat\theta$ in both the feedback law and the integral update. The optimisation assumes an unconstrained input. The implemented loop applies PWM limits and corrects integral windup after computing the command.
 
 \subsection{Relation between the two laws}
 \label{sec:relation}
 We can see how the two laws relate by writing $K=[k_1\ k_2\ k_3]$ and expanding the LQR command:
 \begin{equation}
-u_{\mathrm{raw},k}=-k_1e_k-k_3z_k+k_2\hat\omega_k,
+u_{\mathrm{raw},k}=-k_1\hat e_k-k_3z_k+k_2\hat\omega_k,
 \end{equation}
 which is~\eqref{eq:pid} with
 \begin{equation}
@@ -178,7 +178,7 @@ A transition settles when the estimated angle stays within
 \end{equation}
 for at least $T_d=0.2$~s before the next switch. We measure the settling time from the switch to the last entry into the band. If the angle leaves again, the dwell starts over. Missing samples or an incomplete half-period can invalidate a transition.
 
-We discard the first cycle at each frequency. Let $S_i\in\{0,1\}$ indicate whether transition $i$ settles. The settled fraction is $p_s=N_t^{-1}\sum_i S_i$. A complete trial passes when $p_s\geq0.9$ and the sample timing and continuity meet the test criteria. With eight evaluated transitions, all eight must settle. The mean settling time includes only the transitions that settle.
+We discard the first cycle at each frequency. Let $S_i\in\{0,1\}$ indicate whether transition $i$ settles. The settled fraction is $p_s=N_t^{-1}\sum_i S_i$. A complete trial passes when $p_s\geq0.9$, at most 1\% of samples are missing, and the host-measured duration differs from the planned duration by at most 5\% when host timing is available. With eight evaluated transitions, all eight must settle. The mean settling time includes only the transitions that settle.
 
 We also record tracking RMSE over the evaluated part of the trial:
 \begin{equation}
@@ -193,7 +193,7 @@ We assess how fast the arm can switch within the PWM limits. To measure electric
 \subsection{Actuator and battery controls}
 To check whether the PWM limits cause a failure, we repeat the simulation with relaxed limits. The plant, motor lag, sensor model, and angle stop stay the same. If relaxing the limits improves the result, clipping contributed to the failure. On the bench we keep the normal PWM limits.
 
-The hardware log contains the target, estimated angle, gyro rate, requested and applied commands, motor PWM, voltage, timestamps, and run status. The bench protocol calls for three repeats per condition, with controller order rotated and comparable starting voltages. We flag runs with large voltage changes before comparing controllers. Voltage under load gives only an approximate indication of charge.
+The hardware log contains the target, estimated angle, gyro rate, requested and applied commands, motor PWM, voltage, timestamps, and run status. We plan three repeats per condition, rotating controller order and starting at comparable voltages. We flag runs with large voltage changes before comparing controllers. Voltage under load gives only an approximate indication of charge.
 
 \subsection{Hardware execution}
 The Arduino Nano 33 IoT runs the feedback loop every $T_s=0.01$~s. MATLAB sends the trial settings, records data, and sends a heartbeat over Wi-Fi about every 0.1~s. The board cuts the command if it misses the heartbeat for 0.75~s or trips the angle stop. PWM limits apply at each sample. The board logs battery voltage without using it as a cutoff.
@@ -279,7 +279,7 @@ Let $t_s$ be the settling time of the noise-free linear step. The arm must settl
 f_{\mathrm{est}}=\frac{1}{2(t_s+T_d)}.
 \label{eq:estimate}
 \end{equation}
-The estimate is \gainPidEstimate~Hz for the original PID and \gainLqrEstimate~Hz for LQR. With sensor noise disabled, LQR first fails on the tested grid at \gainLqrNoiseFree~Hz. Table~\ref{tab:gains} gives the brackets with noise included.
+The estimate is \gainPidEstimate~Hz for the original PID and \gainLqrEstimate~Hz for LQR. Each falls between the last pass and first failure of its nominal sweep in Table~\ref{tab:gains}. PID with the LQR gains has nearly the same linear settling time as LQR and reaches the same pass/fail bracket in the sweep. With sensor noise disabled, LQR first fails on the tested grid at \gainLqrNoiseFree~Hz.
 
 \begin{figure*}[t]
 \centering
@@ -289,7 +289,7 @@ The estimate is \gainPidEstimate~Hz for the original PID and \gainLqrEstimate~Hz
 \end{figure*}
 
 \subsection{Plant variation}
-We keep the controller gains and switch to a second plant, reduced from the example's hardware ARX model. The first failing frequencies are \gainLqrRigFirstFail~Hz for LQR and \gainEqualRigFirstFail~Hz for PID with the LQR gains. These results belong to the simulation of the example hardware model.
+We keep the controller gains and switch to a second plant, reduced from the example's hardware ARX model. The nominal plant has a separate actuator lag of \simMotorTau~s. The second model has no separate actuator-lag state and uses different damping, stiffness, and angular gain. Its first failing frequencies are \gainLqrRigFirstFail~Hz for LQR and \gainEqualRigFirstFail~Hz for PID with the LQR gains. The higher limits show how much the result depends on the plant model. Because several parameters change together, this comparison cannot isolate the effect of the actuator lag.
 
 \subsection{Hardware commissioning run}
 Figure~\ref{fig:hardware-response} shows a PID commissioning run at 0.1~Hz. The first target is $+10^{\circ}$. The estimated angle starts near $2^{\circ}$, drops to about $-6^{\circ}$ at 0.85~s, and then rises past the target. At 1.5~s the angle estimate is near $41^{\circ}$ and the angle stop takes both PWM commands to zero. The first planned reversal was at 5~s, so the trace covers only the approach to the first target.
