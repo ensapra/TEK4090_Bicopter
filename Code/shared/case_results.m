@@ -6,10 +6,26 @@ limited = summary(~summary.Unlimited,:);
 groups = findgroups(limited.Frequency);
 spread = splitapply(@(v) max(v)-min(v),limited.VoltageMean,groups);
 result.batteryComparable = all(summary.BatteryStable) && all(spread <= c.criteria.maxVoltageSpread);
+interrupted = strcmp(kind,'hardware') && any(~summary.Completed | summary.Fault < 0);
+if interrupted
+    % An aborted sweep does not establish a maximum reliable frequency.
+    result.limits.MaxReliableCycleHz(:) = NaN;
+    result.limits.MaxReliableTransitionsPerSecond(:) = NaN;
+end
 prefix = '';
 if strcmp(kind,'simulation'), prefix = [char(label) '_']; end
 writetable(summary,fullfile(folder,[prefix 'summary.csv']));
 save(fullfile(folder,[prefix 'results.mat']),'result','-v7.3');
+if interrupted
+    fprintf('Hardware sweep interrupted at %.4g Hz. Maximum reliable frequency unavailable.\n',summary.Frequency(end));
+    % Preserve the hardware stop diagnostic even if a plot is closed.
+    try
+        plot_results(result,folder);
+    catch problem
+        warning('bicopter:PartialPlot','Partial data saved. Plot failed: %s',problem.message);
+    end
+    return
+end
 disp(limits);
 figs = plot_results(result,folder);
 end

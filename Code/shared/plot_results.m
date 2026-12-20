@@ -181,6 +181,11 @@ xlabel('Time (s)'); grid on;
 end
 
 function export_figures(figs,figureNames,folder,label,isHardware)
+% A user may have closed a figure while later plots were being drawn.
+valid = isgraphics(figs,'figure');
+figs = figs(valid);
+figureNames = figureNames(valid);
+if isempty(figs), return; end
 label = char(label);
 for k = 1:numel(figs), figs(k).Name = [label ': ' figureNames{k}]; end
 if isHardware
