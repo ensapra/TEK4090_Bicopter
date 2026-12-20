@@ -188,6 +188,11 @@ end
 end
 
 function export_figures(figs,figureNames,folder,label,isHardware)
+% A user may have closed a figure while later plots were being drawn.
+valid = isgraphics(figs,'figure');
+figs = figs(valid);
+figureNames = figureNames(valid);
+if isempty(figs), return; end
 label = char(label);
 if isHardware
     savefig(figs,fullfile(folder,'plots.fig'));

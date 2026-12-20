@@ -57,7 +57,7 @@ end
 
 function report_stop(last,c)
 if last.terminalStatus == -2
-    stopped = last.data(end,:);
+    stopped = last.data(find(last.data.Status == -2,1,'first'),:);
     error('bicopter:AngleLimit','Angle stop: estimated %.2f deg at %.2f s (limit +/-%.1f deg). Both PWM outputs are off. Partial sweep data saved in %s.', ...
         rad2deg(stopped.Angle),stopped.TrialTime,rad2deg(c.safety.angle),c.output);
 elseif last.terminalStatus < 0
