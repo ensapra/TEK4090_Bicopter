@@ -3,15 +3,23 @@ function out = publish_simulation(c,writeFiles,obsolete)
 % An error while writing leaves the previous files untouched.
 folder = fullfile(c.output,'simulation');
 stage = fullfile(c.output,'simulation_new');
-if isfolder(stage), rmdir(stage,'s'); end
+if isfolder(stage)
+    rmdir(stage,'s');
+end
 mkdir(stage);
 cleanup = onCleanup(@() remove_stage(stage));
 out = writeFiles(stage);
-if ~isfolder(folder), mkdir(folder); end
-if nargin > 2 && ~isempty(dir(fullfile(folder,obsolete))), delete(fullfile(folder,obsolete)); end
+if ~isfolder(folder)
+    mkdir(folder);
+end
+if nargin > 2 && ~isempty(dir(fullfile(folder,obsolete)))
+    delete(fullfile(folder,obsolete));
+end
 movefile(fullfile(stage,'*'),folder,'f');
 fprintf('Updated %s\n',folder);
 end
 function remove_stage(stage)
-if isfolder(stage), rmdir(stage,'s'); end
+if isfolder(stage)
+    rmdir(stage,'s');
+end
 end

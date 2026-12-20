@@ -2,39 +2,58 @@ function study = simulate_gain_study(c)
 addpath(fullfile(fileparts(mfilename('fullpath')),'shared'));
 % Compare PID, PID with the LQR gains, and LQR over noise seeds and plants.
 % Controllers are always designed on the nominal plant.
-if nargin == 0, c = bicopter_config(); end
+if nargin == 0
+    c = bicopter_config();
+end
 seeds = 1:5;
-plants = [c.model reference_plant("hardware")];
-plantNames = ["Nominal" "Example hardware"];
+plants = [c.model reference_plant("secondary")];
+plantNames = ["Nominal" "Second reference"];
 nPlants = numel(plants);
 bank = design_controllers(c);
 K = bank{2}.info.K;
 equal = c;
-equal.pid.Kp = -K(1); equal.pid.Kd = -K(2); equal.pid.Ki = -K(3);
-same = equal; same.pid.rateTau = 0; % Also remove the extra PID rate filter.
+equal.pid.Kp = -K(1);
+equal.pid.Kd = -K(2);
+equal.pid.Ki = -K(3);
+same = equal;
+same.pid.rateTau = 0; % Also remove the extra PID rate filter.
 names = ["PID";"PID, LQR gains";"LQR";"PID, LQR gains, no extra filter"];
 configs = {c,equal,c,same};
 methods = [1 1 2 1];
 
-rows = {}; traces = cell(nPlants,numel(seeds)); study.identicalError = 0;
+rows = {};
+traces = cell(nPlants,numel(seeds));
+study.identicalError = 0;
 for k = 1:4
     for p = 1:nPlants
-        q = configs{k}; q.sim.plants = plants(p);
+        q = configs{k};
+        q.sim.plants = plants(p);
         for seed = seeds
-            trials = simulate_sweep(q,methods(k),seed,1,false);
+            trials = simulate_sweep(q,methods(k),seed);
             m = cellfun(@(t) t.metrics,trials);
             passed = find([m.reliable],1,'last');
-            lastPass = NaN; slowest = NaN;
-            if ~isempty(passed), lastPass = trials{passed}.frequency; slowest = max(m(passed).transitions.SettlingTime); end
-            firstFail = NaN; if ~m(end).reliable, firstFail = trials{end}.frequency; end
+            lastPass = NaN;
+            slowest = NaN;
+            if ~isempty(passed)
+                lastPass = trials{passed}.frequency;
+                slowest = max(m(passed).transitions.SettlingTime);
+            end
+            firstFail = NaN;
+            if ~m(end).reliable
+                firstFail = trials{end}.frequency;
+            end
             rows(end+1,:) = {names(k),p,seed,lastPass,firstFail,sum(m(end).transitions.Settled),slowest,max([m.overshootPercent]),max([m.saturationFraction]),max([m.missedFraction]),min([m.completed])}; %#ok<AGROW>
             % LQR must match the equal-gain PID once its extra filter is removed.
             trace = cellfun(@(t) [t.data.Angle t.data.RawControl],trials,'UniformOutput',false);
-            if k == 3, traces{p,seed} = vertcat(trace{:}); end
+            if k == 3
+                traces{p,seed} = vertcat(trace{:});
+            end
             if k == 4
                 now = vertcat(trace{:});
                 gap = Inf;
-                if isequal(size(now),size(traces{p,seed})), gap = max(abs(now-traces{p,seed}),[],'all'); end
+                if isequal(size(now),size(traces{p,seed}))
+                    gap = max(abs(now-traces{p,seed}),[],'all');
+                end
                 study.identicalError = max(study.identicalError,gap);
             end
         end
@@ -44,13 +63,19 @@ end
 study.summary = cell2table(rows,'VariableNames',{'Case','Plant','Seed','LastPassHz','FirstFailHz','SettledAtFailure','SlowestSettlingAtLastPass','MaxOvershootPercent','MaxClippedFraction','MissedFraction','Completed'});
 
 % Closed-loop poles and noise-free step between the configured targets.
-rows = {}; study.poles = cell(4,nPlants); steps = cell(4,nPlants);
+rows = {};
+study.poles = cell(4,nPlants);
+steps = cell(4,nPlants);
 for k = 1:4
     bank = design_controllers(configs{k});
     for p = 1:nPlants
-        [z,angle] = linear_loop(configs{k},bank{methods(k)},plants(p));
-        s = log(z)/c.Ts; s = s(isfinite(s)); [~,order] = sort(-real(s)); s = s(order);
-        study.poles{k,p} = s; steps{k,p} = angle;
+        [z,angle] = linear_response(configs{k},bank{methods(k)},plants(p));
+        s = log(z)/c.Ts;
+        s = s(isfinite(s));
+        [~,order] = sort(-real(s));
+        s = s(order);
+        study.poles{k,p} = s;
+        steps{k,p} = angle;
         err = angle-c.reference.amplitude;
         % Report settling to sample precision, as in the sweep.
         outside = find(abs(err) > c.criteria.tolerance,1,'last');
@@ -65,10 +90,15 @@ for k = 1:4
         m = plants(p);
         reach = mean(m.angularGain)*(c.motor.max-c.motor.min)/m.stiffness;
         held = rad2deg(m.restAngle+[-reach reach]);
-        quiet = configs{k}; quiet.sim.plants = plants(p);
-        quiet.sensor.accelNoise = 0; quiet.sensor.gyroNoise = 0;
-        trials = simulate_sweep(quiet,methods(k),1,1,false);
-        noiseFree = NaN; if ~trials{end}.metrics.reliable, noiseFree = trials{end}.frequency; end
+        quiet = configs{k};
+        quiet.sim.plants = plants(p);
+        quiet.sensor.accelNoise = 0;
+        quiet.sensor.gyroNoise = 0;
+        trials = simulate_sweep(quiet,methods(k),1);
+        noiseFree = NaN;
+        if ~trials{end}.metrics.reliable
+            noiseFree = trials{end}.frequency;
+        end
         overshoot = max(err)/(2*c.reference.amplitude)*100;
         rows(end+1,:) = {names(k),p,stable,real(s(1)),abs(imag(s(1))),-real(s(1))/abs(s(1)),settle,overshoot,1/(2*(settle+c.criteria.dwell)),noiseFree,held(1),held(2)}; %#ok<AGROW>
     end
@@ -76,21 +106,25 @@ end
 study.linear = cell2table(rows,'VariableNames',{'Case','Plant','Stable','SlowPoleReal','SlowPoleImag','SlowPoleDamping','SettlingTime','OvershootPercent','PredictedLimitHz','NoiseFreeFirstFailHz','LowestHeldDeg','HighestHeldDeg'});
 study.steps = steps;
 study.gains = struct('PID',[c.pid.Kp c.pid.Ki c.pid.Kd],'LQR',[-K(1) -K(3) -K(2)]);
-study.plants = plants; study.plantNames = plantNames; study.seeds = seeds; study.config = c;
+study.plants = plants;
+study.plantNames = plantNames;
+study.seeds = seeds;
+study.config = c;
 
-disp(study.summary); disp(study.linear);
+disp(study.summary);
+disp(study.linear);
 fprintf('Largest LQR difference without the extra filter: %g\n',study.identicalError);
 publish_simulation(c,@(stage) write_study(stage,study,names),'gain_study*');
 compared = fullfile(c.output,'simulation','comparison_numbers.tex');
 if ~isfile(compared) || ~contains(fileread(compared),['{' settings_key(c) '}'])
-    warning('Bicopter:OldComparison','The PID/LQR comparison is missing or used other settings. Run simulate_pid and simulate_lqr before compiling the paper.');
+    warning('Bicopter:OldComparison','The PID/LQR comparison is missing or used other settings. Run compare_simulate before compiling the paper.');
 end
 end
 
 function ok = write_study(folder,study,names)
 writetable(study.summary,fullfile(folder,'gain_study_summary.csv'));
 writetable(study.linear,fullfile(folder,'gain_study_linear.csv'));
-save(fullfile(folder,'gain_study_results.mat'),'study');
+
 write_numbers(fullfile(folder,'gain_study_numbers.tex'),'gain',study_numbers(study,names));
 plot_study(study,names,folder);
 ok = true;
@@ -98,14 +132,25 @@ end
 
 function v = study_numbers(study,names)
 % Values quoted in the paper.
-c = study.config; s = study.summary; v.Settings = settings_key(c);
-f2 = @(x) number_text('%.2f',x); f1 = @(x) number_text('%.1f',x); fz = @(x) number_text('%.3g',x); f0 = @(x) number_text('%.0f',x);
-v.Kp = f1(study.gains.LQR(1)); v.Ki = f1(study.gains.LQR(2)); v.Kd = f1(study.gains.LQR(3));
-cases = {'Pid','Equal','Lqr'}; plants = {'','Rig'};
+c = study.config;
+s = study.summary;
+v.Settings = settings_key(c);
+f2 = @(x) number_text('%.2f',x);
+f1 = @(x) number_text('%.1f',x);
+fz = @(x) number_text('%.3g',x);
+f0 = @(x) number_text('%.0f',x);
+v.Kp = f1(study.gains.LQR(1));
+v.Ki = f1(study.gains.LQR(2));
+v.Kd = f1(study.gains.LQR(3));
+cases = {'Pid','Equal','Lqr'};
+plants = {'','Rig'};
 for k = 1:3
     for p = 1:numel(plants)
-        ix = s.Case == names(k) & s.Plant == p; l = study.linear(study.linear.Case == names(k) & study.linear.Plant == p,:);
-        if any(isnan(s.FirstFailHz(ix))), error('Bicopter:NoBracket','%s has a sweep without a failing stage, so the paper values cannot be written.',names(k)); end
+        ix = s.Case == names(k) & s.Plant == p;
+        l = study.linear(study.linear.Case == names(k) & study.linear.Plant == p,:);
+        if any(isnan(s.FirstFailHz(ix)))
+            error('Bicopter:NoBracket','%s has a sweep without a failing stage, so the paper values cannot be written.',names(k));
+        end
         v.([cases{k} plants{p} 'LastPass']) = span(s.LastPassHz(ix));
         v.([cases{k} plants{p} 'FirstFail']) = span(s.FirstFailHz(ix));
         v.([cases{k} plants{p} 'Estimate']) = fz(l.PredictedLimitHz);
@@ -113,79 +158,76 @@ for k = 1:3
     end
     l = study.linear(study.linear.Case == names(k) & study.linear.Plant == 1,:);
     v.([cases{k} 'Pole']) = f2(l.SlowPoleReal);
-    if l.SlowPoleImag > 0, v.([cases{k} 'Pole']) = [f2(l.SlowPoleReal) '\pm' f2(l.SlowPoleImag) '\mathrm{j}']; end
+    if l.SlowPoleImag > 0
+        v.([cases{k} 'Pole']) = [f2(l.SlowPoleReal) '\pm' f2(l.SlowPoleImag) '\mathrm{j}'];
+    end
     z = study.poles{k,1}(3); % Next slowest pair on the nominal plant, which sets the approach.
     v.([cases{k} 'NextPole']) = [f2(real(z)) '\pm' f2(abs(imag(z))) '\mathrm{j}'];
-    v.([cases{k} 'Settling']) = f2(l.SettlingTime); v.([cases{k} 'Overshoot']) = f0(l.OvershootPercent);
-    v.([cases{k} 'DampingRatio']) = f2(l.SlowPoleDamping); v.([cases{k} 'TimeConstant']) = f1(-1/l.SlowPoleReal);
+    v.([cases{k} 'Settling']) = f2(l.SettlingTime);
+    v.([cases{k} 'Overshoot']) = f0(l.OvershootPercent);
+    v.([cases{k} 'DampingRatio']) = f2(l.SlowPoleDamping);
+    v.([cases{k} 'TimeConstant']) = f1(-1/l.SlowPoleReal);
     v.([cases{k} 'Period']) = f1(2*pi/l.SlowPoleImag);
 end
-first = s.FirstFailHz(s.Case == names(3) & s.Plant == 1); quiet = study.linear.NoiseFreeFirstFailHz(study.linear.Case == names(3) & study.linear.Plant == 1);
+first = s.FirstFailHz(s.Case == names(3) & s.Plant == 1);
+quiet = study.linear.NoiseFreeFirstFailHz(study.linear.Case == names(3) & study.linear.Plant == 1);
 v.LqrEarlySeeds = f0(sum(first < quiet-1e-9));
 v.Seeds = f0(numel(study.seeds));
 end
 
 function text = span(x)
 text = number_text('%.3g',min(x));
-if any(isnan(x)) && ~all(isnan(x)), text = ['none--' number_text('%.3g',max(x))]; return; end
-if max(x)-min(x) > 1e-9, text = sprintf('%.3g--%.3g',min(x),max(x)); end
+if any(isnan(x)) && ~all(isnan(x))
+    text = ['none--' number_text('%.3g',max(x))];
+    return;
 end
-
-function [z,angle] = linear_loop(c,d,model)
-% Sampled loop: arm, motor lags, angle fusion, gyro filter and controller.
-[Ap,Bp] = plant_model(model,c.Ts);
-nx = size(Ap,1);
-n = size(d.A,1);
-al = exp(-c.Ts/c.sensor.fusionTau);
-be = exp(-c.Ts/c.sensor.rateTau);
-H = zeros(2,nx+2); % Estimates from plant and old estimates.
-H(1,[1 2 nx+1]) = [1-al al*c.Ts al];
-H(2,[2 nx+2]) = [1-be be];
-y = [-H zeros(2,n)]; % Error and negative rate at zero reference.
-u = [zeros(1,nx+2) d.C]+d.D*y;
-A = blkdiag(Ap,zeros(2),d.A);
-A(nx+1:nx+2,1:nx+2) = H;
-A = A+[Bp(:,1);zeros(2+n,1)]*u+[zeros(nx+2,nx+2+n);d.B*y];
-B = [Bp(:,1)*d.D(1);zeros(2,1);d.B(:,1)];
-z = eig(A);
-time = (0:round(120/c.Ts)-1)'*c.Ts;
-angle = NaN(size(time));
-if any(abs(z) >= 1), return; end
-gravity = [Bp(:,2);zeros(2+n,1)];
-amplitude = c.reference.amplitude;
-% Start at the negative target equilibrium and apply a step of twice the amplitude.
-initial = (eye(size(A))-A)\(gravity-B*amplitude);
-angleOutput = [1 zeros(1,size(A,1)-1)];
-loop = ss(A,2*amplitude*B,angleOutput,0,c.Ts);
-angle = initial(1)+step(loop,time);
+if max(x)-min(x) > 1e-9
+    text = sprintf('%.3g--%.3g',min(x),max(x));
+end
 end
 
 function plot_study(study,names,folder)
 steps = study.steps;
-colors = [0 0.447 0.741;0.494 0.184 0.556;0.85 0.325 0.098]; marks = 'osd'; lines = {'-','-','--'};
+colors = [0 0.447 0.741;0.494 0.184 0.556;0.85 0.325 0.098];
+marks = 'osd';
+lines = {'-','-','--'};
 fig = figure('Name','Gain study','Position',[100 100 900 330]);
 tiledlayout(1,2,'TileSpacing','compact','Padding','compact');
-nexttile; hold on;
-for k = 1:3, plot((0:numel(steps{k,1})-1)*study.config.Ts,rad2deg(steps{k,1}),lines{k},'Color',colors(k,:),'LineWidth',1.6,'DisplayName',names(k)); end
+nexttile;
+hold on;
+for k = 1:3
+    plot((0:numel(steps{k,1})-1)*study.config.Ts,rad2deg(steps{k,1}),lines{k},'Color',colors(k,:),'LineWidth',1.6,'DisplayName',names(k));
+end
 target = rad2deg(study.config.reference.amplitude);
 tolerance = rad2deg(study.config.criteria.tolerance);
 yline(target+[-tolerance tolerance],'k:','HandleVisibility','off');
-xlim([0 30]); ylim([-target-tolerance 2*target]); grid on;
-xlabel('Time after switch (s)'); ylabel('Angle (deg)'); legend('Location','southeast');
-nexttile; hold on;
+xlim([0 30]);
+ylim([-target-tolerance 2*target]);
+grid on;
+xlabel('Time after switch (s)');
+ylabel('Angle (deg)');
+legend('Location','southeast');
+nexttile;
+hold on;
 for k = 1:3
     for p = 1:numel(study.plants)
         v = study.summary.FirstFailHz(study.summary.Case == names(k) & study.summary.Plant == p);
         x = p+(k-2)*0.24+linspace(-0.07,0.07,numel(v));
         h = plot(x,v,marks(k),'Color',colors(k,:),'MarkerFaceColor',colors(k,:),'MarkerSize',5,'DisplayName',names(k));
-        if p > 1, h.HandleVisibility = 'off'; end
+        if p > 1
+            h.HandleVisibility = 'off';
+        end
     end
 end
 set(gca,'XTick',1:numel(study.plants),'XTickLabel',study.plantNames);
-xlim([0.5 numel(study.plants)+0.5]); grid on;
+xlim([0.5 numel(study.plants)+0.5]);
+grid on;
 top = max(study.summary.FirstFailHz);
-if top > 0, ylim([0 1.2*top]); end
-ylabel('First failing frequency (Hz)'); legend('Location','north','Orientation','horizontal');
+if top > 0
+    ylim([0 1.2*top]);
+end
+ylabel('First failing frequency (Hz)');
+legend('Location','north','Orientation','horizontal');
 exportgraphics(fig,fullfile(folder,'gain_study.png'),'Resolution',220,'BackgroundColor','white');
-savefig(fig,fullfile(folder,'gain_study_plots.fig'));
+close(fig);
 end

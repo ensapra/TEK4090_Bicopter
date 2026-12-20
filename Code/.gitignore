@@ -7,7 +7,11 @@ results/simulation/*
 !results/simulation/gain_study.png
 !results/simulation/comparison_numbers.tex
 !results/simulation/gain_study_numbers.tex
-build/
-# Rebuilt by the Simulink hardware deployment workflow.
-/Bicopter_Project_Hardware.bin
-/Bicopter_Project_Hardware.elf
+!results/simulation/validation_numbers.tex
+!results/simulation/validation_study.png
+# Compact evidence tables and the exact configuration used by the paper.
+!results/simulation/comparison_summary.csv
+!results/simulation/gain_study_summary.csv
+!results/simulation/gain_study_linear.csv
+!results/simulation/validation_*.csv
+!results/simulation/validation_config.json

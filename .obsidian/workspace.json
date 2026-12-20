@@ -6,29 +6,28 @@
       {
         "id": "a81c486cc26f2ae6",
         "type": "tabs",
-        "dimension": 57.22222222222222,
         "children": [
           {
             "id": "889cd61cf43b3d7b",
             "type": "leaf",
             "state": {
-              "type": "pdf",
+              "type": "latex-live-editor",
               "state": {
-                "file": "Rubric/tek4090-grading-policy-2024.pdf"
+                "file": "Report/bicopter_paper.tex",
+                "mode": "source"
               },
-              "icon": "lucide-file-text",
-              "title": "tek4090-grading-policy-2024"
+              "icon": "sigma",
+              "title": "bicopter_paper.tex"
             }
           }
         ]
       },
       {
-        "id": "8d2d654da6317ad7",
+        "id": "35277a7351020a64",
         "type": "tabs",
-        "dimension": 42.77777777777778,
         "children": [
           {
-            "id": "e0d9a017e04f5a60",
+            "id": "79b00a0d5fe9841f",
             "type": "leaf",
             "state": {
               "type": "latex-live-preview",
@@ -117,7 +116,7 @@
             "state": {
               "type": "backlink",
               "state": {
-                "file": "Rubric/tek4090-grading-policy-2024.pdf",
+                "file": "Report/bicopter_paper.tex",
                 "collapseAll": false,
                 "extraContext": false,
                 "sortOrder": "alphabetical",
@@ -136,7 +135,7 @@
             "state": {
               "type": "outgoing-link",
               "state": {
-                "file": "Rubric/tek4090-grading-policy-2024.pdf",
+                "file": "Report/bicopter_paper.tex",
                 "linksCollapsed": false,
                 "unlinkedCollapsed": true
               },
@@ -179,7 +178,7 @@
             "state": {
               "type": "outline",
               "state": {
-                "file": "Rubric/tek4090-grading-policy-2024.pdf",
+                "file": "Report/bicopter_paper.tex",
                 "followCursor": false,
                 "showSearch": false,
                 "searchQuery": ""
@@ -206,28 +205,32 @@
       "bases:Crea una base nova": false
     }
   },
-  "active": "889cd61cf43b3d7b",
+  "active": "79b00a0d5fe9841f",
   "lastOpenFiles": [
-    "Rubric/writing_a_control_theory_paper_hespanha.pdf",
-    "Rubric/tek4090-grading-policy-2024.pdf",
-    "Code/results/simulation_new/comparison_numbers.tex",
+    "TEK4090_Bicopter.zip",
+    "Code/results/simulation_new/validation_study.png",
+    "Code/results/simulation_new/validation_numbers.tex",
+    "Code/results/simulation_new/validation_config.json",
+    "Code/results/simulation_new/validation_plant_factors.csv",
+    "Code/results/simulation_new/validation_plant_stages.csv",
+    "Code/results/simulation_new/validation_plant_summary.csv",
+    "Code/results/simulation_new/validation_fine_stages.csv",
+    "Code/results/simulation_new/validation_fine_summary.csv",
+    "Code/results/simulation_new/validation_gain_audit.csv",
+    "Code/results/simulation_new",
+    "Code/results/simulation_new/gain_study.png",
+    "Code/results/simulation_new/gain_study_numbers.tex",
     "Code/results/simulation_new/comparison_responses.png",
     "Code/results/simulation_new/comparison_performance.png",
-    "Code/results/simulation_new/comparison_plots.fig",
-    "Code/results/simulation_new/comparison_results.mat",
-    "Code/results/simulation_new/comparison_summary.csv",
-    "Code/results/simulation_new/PID_plots.fig",
-    "Code/results/simulation_new/PID_results.mat",
-    "Code/results/simulation_new/PID_summary.csv",
-    "Code/results/simulation_new",
-    "Code/shared/simulate_sample.m",
-    "Code/results/hardware_commissioning/hardware_performance.png",
-    "Code/results/hardware_commissioning/hardware_battery.png",
-    "Code/results/hardware_commissioning/hardware_actuators.png",
-    "Code/results/hardware_commissioning/hardware_PID_responses.png",
-    "Code/results/hardware_commissioning/hardware_PID_performance.png",
-    "Code/results/hardware_commissioning/hardware_PID_battery.png",
-    "Code/results/hardware_commissioning/hardware_PID_actuators.png",
-    "Report/figures/hardware_commissioning.png"
+    "tmp/pdfs/final_review-8.png",
+    "tmp/pdfs/final_review-7.png",
+    "tmp/pdfs/final_review-6.png",
+    "tmp/pdfs/final_review-5.png",
+    "tmp/pdfs/final_review-4.png",
+    "tmp/pdfs/final_review-3.png",
+    "Code/REPRODUCING.md",
+    "Report/rubric_review.md",
+    "Code/SINE_TRACKING.md",
+    "Code/NEWER_MODEL.md"
   ]
 }

@@ -1,15 +1,14 @@
-function model = reference_plant(reference,motorFullScale)
+function model = reference_plant(reference)
 % Reduce saved Live Script ARX models by matching dominant poles and DC gain.
 switch reference
-    case "virtual"
+    case "nominal"
         % BiCopter_Simulation.mlx, saved sys = arx(dat,[6 6 0]).
         a = [1 -2.078 1.502 -0.2866 -0.06185 0.07798 -0.1371];
         b = [-0.0001768 0.002054 0.003166 0.001825 0.0009049 -0.0002519];
         dt = 0.1;
         % Each motor sees half the PWM difference, scaled from counts to volts.
-        inputPerPWM = motorFullScale/(2*255);
-        source = "BiCopter_Simulation.mlx saved virtual ARX result";
-    case "hardware"
+        inputPerPWM = 5/(2*255); % Supplied model's 5 V full-scale assumption.
+    case "secondary"
         % Bicopter_Live.mlx in BiCopterLive.zip, saved G = arx(data,[16 16 0]).
         a = [1 -0.9821 0.1566 -0.4161 0.07741 -0.07631 0.216 -0.1787 ...
             0.2889 -0.3236 0.7307 -0.4879 -0.03635 -0.1115 0.02828 0.001326 0.1255];
@@ -20,7 +19,6 @@ switch reference
         % The tutorial adds and subtracts each input count at the two motors.
         % Align its input polarity to the project's positive-angle command.
         inputPerPWM = -0.5;
-        source = "Bicopter_Live.mlx saved hardware ARX result";
     otherwise
         error('Bicopter:UnknownReference','Unknown plant reference: %s',reference);
 end
@@ -31,11 +29,11 @@ oscillatory = s(imag(z) > 1e-8);
 dominant = oscillatory(index);
 stiffness = abs(dominant)^2;
 motorTau = [];
-if reference == "virtual"
+if reference == "nominal"
     % Retain the slow positive real pole in the virtual reference.
     motorTau = -dt/log(max(real(z(abs(imag(z)) < 1e-8 & real(z) > 0))));
 end
 model = struct('dampingRate',-2*real(dominant),'stiffness',stiffness, ...
     'angularGain',stiffness*sum(b)/sum(a)*inputPerPWM,'motorTau',motorTau, ...
-    'restAngle',0,'identified',false,'source',source);
+    'restAngle',0);
 end
