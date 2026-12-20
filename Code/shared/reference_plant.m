@@ -6,8 +6,7 @@ switch reference
         a = [1 -2.078 1.502 -0.2866 -0.06185 0.07798 -0.1371];
         b = [-0.0001768 0.002054 0.003166 0.001825 0.0009049 -0.0002519];
         dt = 0.1;
-        % Match the project Simscape adapter: each motor sees half the PWM
-        % difference, with 5 V full scale over 255 counts.
+        % Each motor sees half the PWM difference, scaled from counts to volts.
         inputPerPWM = motorFullScale/(2*255);
         source = "BiCopter_Simulation.mlx saved virtual ARX result";
     case "hardware"

@@ -15,7 +15,6 @@
 \needsim{comparison_numbers.tex}{simulate_pid and simulate_lqr}
 \needsim{comparison_responses.png}{simulate_pid and simulate_lqr}
 \needsim{comparison_performance.png}{simulate_pid and simulate_lqr}
-\needsim{comparison_actuators.png}{simulate_pid and simulate_lqr}
 \needsim{gain_study_numbers.tex}{simulate_gain_study}
 \needsim{gain_study.png}{simulate_gain_study}
 \input{\simdir comparison_numbers}
@@ -35,7 +34,7 @@
 \newcommand{\sat}{\operatorname{sat}}
 \newcommand{\sgn}{\operatorname{sgn}}
 
-% Hardware figure: figures/hardware_responses.png, a later PID attempt that stops at
+% Hardware figure: figures/hardware_commissioning.png, a later PID attempt that stops at
 % 1.50 s (status -2). Its .mat file is not in the repository, so the angles in the
 % text are read from the plot.
 % Earlier attempt: checkpoint_hardware_PID.mat, 10 December 2026, 15:16 run,
@@ -55,7 +54,7 @@ Bi-copter, PID control, LQR, reference tracking, actuator saturation.
 \section{Introduction}
 The bi-copter has two propellers on an arm that rotates about a fixed pivot. The propellers apply torque in opposite directions. As we switch the target faster, the arm has less time to reach each angle and settle there.
 
-We use Enikov's bi-copter platform and simulation reference~\cite{enikov}. BicopShield uses a related twin-rotor setup to teach modelling and feedback~\cite{bicopshield}. Our controllers use standard feedback and sampled-data design~\cite{astrom,sampled}.
+We use Enikov's bi-copter platform and simulation reference~\cite{enikov}. BicopShield uses a related twin-rotor setup to teach modelling and feedback~\cite{bicopshield}. Shah et al. compare PID and LQR among four methods on a twin-rotor system with coupled pitch and yaw~\cite{shah}. Here we use a single pivot to study repeated switching and the effect of exchanging controller gains. Our controllers use standard feedback and sampled-data design~\cite{astrom,sampled}.
 
 We increase the switching frequency until a stage fails. The last pass and first failure bracket the limit on the tested grid. To see what sets that limit, we repeat the sweep with relaxed PWM limits, then give PID the gains selected by LQR. We use the closed-loop poles to link the gains to settling time. The gain study covers five noise seeds and two reference plants.
 
@@ -242,14 +241,9 @@ The arm has $1/(2f)-T_d$ seconds after each switch to enter the tolerance band. 
 
 LQR needs up to \simLqrSlowest~s at its last passing stage, with \simLqrPassDeadline~s available. At \simLqrFirstFail~Hz the deadline falls to \simLqrFailDeadline~s, and \simLqrMissed{} of \simTransitions{} transitions miss it. LQR overshoots by \simLqrOvershootMin{} to \simLqrOvershootMax\% of the step, compared with \simPidOvershootMin{} to \simPidOvershootMax\% for PID. Figure~\ref{fig:simulation-performance} shows where the dwell error first exceeds the tolerance.
 
-The commands stay within the \simPwmLow{} to \simPwmHigh{} PWM range. PID uses \simPidPwmMin{} to \simPidPwmMax{} counts and LQR uses \simLqrPwmMin{} to \simLqrPwmMax{} counts. Figure~\ref{fig:actuators} shows the commands at LQR's first failure. Relaxing the limits gives the same pass/fail brackets, so PWM clipping does not account for these failures.
+At the first failed stages in Fig.~\ref{fig:responses}, PID returns from below the target, while LQR approaches slowly from above. The dwell error in Fig.~\ref{fig:simulation-performance} captures these late deviations. RMSE also includes the movement between targets.
 
-\begin{figure*}[t]
-\centering
-\includegraphics[width=0.62\textwidth]{\simdir comparison_actuators.png}
-\caption{LQR commands and gyro rate at the first failed stage, \simLqrFirstFail~Hz. The requested and applied commands nearly overlap. Both motor commands stay within the PWM limits.}
-\label{fig:actuators}
-\end{figure*}
+The commands stay within the \simPwmLow{} to \simPwmHigh{} PWM range. PID uses \simPidPwmMin{} to \simPidPwmMax{} counts and LQR uses \simLqrPwmMin{} to \simLqrPwmMax{} counts. Relaxing the limits gives the same pass/fail brackets, so PWM clipping does not account for these failures.
 
 \subsection{PID with the LQR gains}
 To see how much the gains matter, we give PID the LQR gains from~\eqref{eq:mapping}: $K_p=\gainKp$, $K_i=\gainKi$, and $K_d=\gainKd$. We then repeat the sweep over five noise seeds. Table~\ref{tab:gains} compares both sets of gains on the nominal plant.
@@ -307,18 +301,27 @@ We read the stop angles from the estimator. The logged battery voltage averages 
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=\columnwidth]{hardware_responses.png}
+\includegraphics[width=\columnwidth]{hardware_commissioning.png}
 \caption{Hardware PID commissioning trace. The target is $+10^{\circ}$, and the angle stop ends the run at 1.5~s.}
 \label{fig:hardware-response}
 \end{figure}
 
-\subsection{Physical switching sweeps}
-The available bench trace ends before the first reversal. We therefore have no measured PID/LQR pass/fail bracket to compare with the simulations. That comparison requires completed sweeps at comparable voltages, with timing, clipping, and faults recorded for each repeat.
+\subsection{Bench validation}
+The commissioning trace ends before the first reversal, so we have no measured switching bracket for either controller. The next step is to record repeated PID and LQR sweeps at comparable measured voltages. If we fit a rig model, we will use part of the measured record for identification and keep the rest for a free-running prediction check~\cite{ljung}.
+
+% Replace this box with the measured traces and comparison when available.
+\begin{center}
+\fbox{\begin{minipage}[c][1.1in][c]{0.9\columnwidth}
+\centering
+\textit{Reserved for bench scenarios and results}\\[0.4em]
+\footnotesize PID and LQR traces, test voltage and repeats, pass/fail brackets, and any clipping or stops.
+\end{minipage}}
+\end{center}
 
 \section{Numerical Examples/Simulations}
 \label{sec:numerical}
 \subsection{Parameters and simulation model}
-The example's virtual Live Script fits an ARX model to the Simscape response. We use a reduced version that matches the dominant oscillatory poles and steady-state gain. Its slow real pole gives the actuator lag. Table~\ref{tab:parameters} gives the coefficients and settings. The model uses zero as its resting angle and assumes a PWM-to-voltage scale.
+We start with the ARX model supplied in the example's virtual MATLAB Live Script. We reduce it to match the dominant oscillatory poles and steady-state gain. Its slow real pole gives the actuator lag. Table~\ref{tab:parameters} gives the coefficients and settings. The model uses zero as its resting angle and assumes a PWM-to-voltage scale.
 
 \begin{table}[htbp]
 \caption{Nominal numerical-example parameters}
@@ -359,29 +362,8 @@ The baseline PID uses $K_p=\simKp$, $K_i=\simKi$, and $K_d=\simKd$, with a rate 
 
 For LQR we use $Q=\operatorname{diag}(\simQ)$ and $R=\simR$. This gives $K=[-\gainKp\;\,-\gainKd\;\,-\gainKi]$ from the angle, rate, and integral state model. The simulated plant includes the motor lag. Each controller keeps its gains fixed through the sweep.
 
-\subsection{Angle response and settling error}
-Figure~\ref{fig:responses} shows the reference, simulated angle, and frequency. The lower panels overlay the eight evaluated transitions at the last pass and first failure. PID fails as it returns from below the target, while LQR fails as it approaches slowly from above.
-
-The dwell panel in Fig.~\ref{fig:simulation-performance} takes the largest absolute error in the last $T_d$ of each transition. The $1^{\circ}$ limit applies to that window. RMSE also counts the movement between targets, and a fault or incomplete record can fail a stage even if the angle enters the band.
-
-\subsection{An actuator-scale switching estimate}
-For an ideal undamped double integrator~\cite[Sec.~4.4.1]{liberzon} with bounded angular acceleration $a_{\max}$, a rest-to-rest step of size $\Delta\theta$ has the bang--bang movement time
-\begin{equation}
-T_{\mathrm{bb}}=2\sqrt{\frac{\Delta\theta}{a_{\max}}}.
-\end{equation}
-Using the nominal-voltage values $g_u=\simInputGain$ and $|u|\leq\simMaxCommand$ gives $a_{\max}=\simMaxAcceleration\ \mathrm{rad/s^2}$. A $20^{\circ}$ transition then has $T_{\mathrm{bb}}\simeq\simBangTime$~s. Adding the 0.2~s dwell gives an idealised cycle-frequency scale of approximately
-\begin{equation}
-f_{\mathrm{scale}}=\frac{1}{2(T_{\mathrm{bb}}+T_d)}\simeq\simBangLimit\ \mathrm{Hz}.
-\end{equation}
-This gives a scale for an ideal actuator. The simulated arm has motor lag, restoring stiffness, damping, and feedback dynamics, so its attainable rate can be lower. Both controllers fail well below this estimate, with PWM headroom still available in the tested sweeps.
-
-\subsection{Model identification}
-For rig identification, we use the applied commands and measured angle and rate to estimate damping, restoring stiffness, angular gain, resting angle, and a single actuator lag. We fit the first 65\% of the record and use the rest to check a free-running model prediction~\cite{ljung}. The parameters reported here come from the supplied virtual reference.
-
 \section{Conclusion}
 On the nominal plant, the baseline PID passes through \simPidLastPass~Hz and LQR passes through \simLqrLastPass~Hz. The failures occur without PWM clipping. With the LQR gains, PID reaches the same switching limit as LQR for all five noise seeds on that plant. The linear step responses show how the gain choice changes the time available for settling.
-
-The full Simscape model can run the same target and settling rule through the project controller adapter. It provides a separate reference for the reduced-model sweep.
 
 The bench runs so far show that the angle stop can interrupt the first approach. Completed PID and LQR sweeps at comparable measured voltages are needed before we can say how closely the simulated limits reflect the rig.
 
@@ -393,6 +375,9 @@ E.~T. Enikov, ``System identification and control design experiments with the Ar
 
 \bibitem{bicopshield}
 J.~Boldock{\'y}, A.~Mikul{\'a}{\v{s}}ov{\'a}, E.~T. Enikov, and M.~Gulan, ``BicopShield: A twin-rotor portable laboratory for control engineering education,'' in \emph{Proc. IEEE Global Engineering Education Conference (EDUCON)}, 2025, pp.~1--8, doi: \href{https://doi.org/10.1109/EDUCON62633.2025.11016443}{10.1109/EDUCON62633.2025.11016443}.
+
+\bibitem{shah}
+A.~Q. Shah \emph{et al.}, ``A comparative study of linear control strategies on the aerodynamics twin rotor system,'' \emph{J. Mech. Sci. Technol.}, vol.~37, no.~8, pp.~4301--4310, 2023, doi: \href{https://doi.org/10.1007/s12206-023-0746-5}{10.1007/s12206-023-0746-5}.
 
 \bibitem{astrom}
 K.~J. {\AA}str{\"o}m and R.~M. Murray, \emph{Feedback Systems: An Introduction for Scientists and Engineers}, 2nd~ed. Princeton, NJ, USA: Princeton University Press, 2021. [Online]. Available: \url{https://fbsbook.org/}.
@@ -414,9 +399,6 @@ R.~E. Kalman, ``Contributions to the theory of optimal control,'' \emph{Bol. Soc
 
 \bibitem{anderson}
 B.~D.~O. Anderson and J.~B. Moore, \emph{Optimal Control: Linear Quadratic Methods}. Englewood Cliffs, NJ, USA: Prentice Hall, 1990.
-
-\bibitem{liberzon}
-D.~Liberzon, \emph{Calculus of Variations and Optimal Control Theory: A Concise Introduction}. Princeton, NJ, USA: Princeton University Press, 2012.
 
 \bibitem{ljung}
 L.~Ljung, \emph{System Identification: Theory for the User}, 2nd~ed. Upper Saddle River, NJ, USA: Prentice Hall, 1999.

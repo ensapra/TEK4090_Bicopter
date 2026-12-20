@@ -2,8 +2,11 @@ results/*
 !results/simulation/
 results/simulation/*
 # The paper reads these images and numbers.
-!results/simulation/*.png
-!results/simulation/*_numbers.tex
+!results/simulation/comparison_performance.png
+!results/simulation/comparison_responses.png
+!results/simulation/gain_study.png
+!results/simulation/comparison_numbers.tex
+!results/simulation/gain_study_numbers.tex
 build/
 # Rebuilt by the Simulink hardware deployment workflow.
 /Bicopter_Project_Hardware.bin

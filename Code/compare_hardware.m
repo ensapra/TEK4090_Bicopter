@@ -10,8 +10,6 @@ if h.kind ~= "hardware" || s.kind ~= "simulation"
 end
 measured = h.summary;
 modelled = s.summary(s.summary.Repeat==1 & s.summary.Scenario==1 & ~s.summary.Unlimited,:);
-% The Simscape adapter also uses scenario one. An explicit plant override
-% in a fast simulation can represent a deliberate alternate plant.
 methods = unique(measured.Method);
 if ~all(ismember(methods,modelled.Method))
     error('Bicopter:ComparisonController','The simulation is missing a controller used in the hardware sweep.');

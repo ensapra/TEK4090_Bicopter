@@ -3,10 +3,6 @@ function result = save_simulation(trials,c,bank,label)
 if any(cellfun(@(t) any(t.data.Status(end) == [-5 -8]),trials))
     error('Bicopter:IncompleteSimulation','%s did not run to completion. The previous files in results/simulation were kept.',label);
 end
-if startsWith(label,'original_')
-    result = publish_simulation(c,@(stage) case_results(trials,c,bank,'simulation',label,stage));
-    return
-end
 matched = false; key = '';
 result = publish_simulation(c,@write_run,'comparison_*');
 other = char(c.methods(c.methods ~= label));

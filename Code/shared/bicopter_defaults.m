@@ -5,7 +5,7 @@ c.criteria.tolerance = deg2rad(1);
 c.criteria.dwell = 0.2;
 
 
-c.original.motorFullScale = 5; % Assumed full scale around the Simscape 2.5 V midpoint.
+c.original.motorFullScale = 5; % Full-scale voltage assumed for the reference model.
 c.model = reference_plant("virtual",c.original.motorFullScale);
 c.motor.min = 0;
 c.motor.trim = 0;
@@ -47,7 +47,6 @@ c.antiwindup = 4;
 c.sim.plants = []; % Optional models to simulate instead of c.model.
 c.sim.voltageEnabled = false;
 c.sim.timeout = 120; % Wall-clock seconds per plain MATLAB sweep.
-c.sim.originalTimeout = 3600; % Wall-clock seconds per original-model run.
 c.sim.method = 1;
 c.sim.frequency = 0.1;
 c.sim.disturbancePWM = 0.5;

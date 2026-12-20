@@ -11,13 +11,12 @@
             "id": "889cd61cf43b3d7b",
             "type": "leaf",
             "state": {
-              "type": "latex-live-editor",
+              "type": "pdf",
               "state": {
-                "file": "Report/bicopter_paper.tex",
-                "mode": "source"
+                "file": "Rubric/tek4090-grading-policy-2024.pdf"
               },
-              "icon": "sigma",
-              "title": "bicopter_paper.tex"
+              "icon": "lucide-file-text",
+              "title": "tek4090-grading-policy-2024"
             }
           }
         ]
@@ -116,7 +115,7 @@
             "state": {
               "type": "backlink",
               "state": {
-                "file": "Report/bicopter_paper.tex",
+                "file": "Rubric/tek4090-grading-policy-2024.pdf",
                 "collapseAll": false,
                 "extraContext": false,
                 "sortOrder": "alphabetical",
@@ -135,7 +134,7 @@
             "state": {
               "type": "outgoing-link",
               "state": {
-                "file": "Report/bicopter_paper.tex",
+                "file": "Rubric/tek4090-grading-policy-2024.pdf",
                 "linksCollapsed": false,
                 "unlinkedCollapsed": true
               },
@@ -178,7 +177,7 @@
             "state": {
               "type": "outline",
               "state": {
-                "file": "Report/bicopter_paper.tex",
+                "file": "Rubric/tek4090-grading-policy-2024.pdf",
                 "followCursor": false,
                 "showSearch": false,
                 "searchQuery": ""
@@ -207,26 +206,26 @@
   },
   "active": "889cd61cf43b3d7b",
   "lastOpenFiles": [
-    "Code/slprj/sim/varcache/Bicopter_Project_Simulation/tmwinternal/simulink_cache.xml",
-    "Code/slprj/sim/varcache/Bicopter_Project_Simulation/tmwinternal",
-    "Code/Bicopter_Project_Simulation.slxc",
-    "Code/slprj/sim/varcache/Bicopter_Project_Simulation/varInfo.mat",
-    "Code/slprj/sim/varcache/Bicopter_Project_Simulation/checksumOfCache.mat",
-    "Code/slprj/sim/varcache/Bicopter_Project_Simulation",
-    "Code/slprj/sim/varcache",
-    "Code/slprj/sim",
-    "Code/slprj/_jitprj/sRAt2IWWI1pmcQyj8noG0hH.mat",
-    "Code/slprj/_jitprj/sRAt2IWWI1pmcQyj8noG0hH.l",
-    "Code/slprj/_sfprj/EMLReport/sRAt2IWWI1pmcQyj8noG0hH.mat",
+    "Code/results/hardware_commissioning/hardware_performance.png",
+    "Code/results/hardware_commissioning/hardware_battery.png",
+    "Code/results/hardware_commissioning/hardware_actuators.png",
+    "Code/results/hardware_commissioning/hardware_PID_responses.png",
+    "Code/results/hardware_commissioning/hardware_PID_performance.png",
+    "Code/results/hardware_commissioning/hardware_PID_battery.png",
+    "Code/results/hardware_commissioning/hardware_PID_actuators.png",
+    "Code/results/hardware_commissioning",
+    "Report/figures/hardware_commissioning.png",
+    "Code/results/simulation_new/comparison_numbers.tex",
     "Code/results/simulation_new/comparison_actuators.png",
     "Code/results/simulation_new/comparison_responses.png",
     "Code/results/simulation_new/comparison_performance.png",
-    "Code/results/simulation_new/PID_actuators.png",
-    "Code/results/simulation_new/PID_responses.png",
-    "Code/results/simulation_new/PID_performance.png",
-    "Code/results/simulation_new/gain_study.png",
-    "Code/results/simulation/comparison_responses.png",
-    "Code/results/simulation/comparison_performance.png",
-    "Code/results/simulation/comparison_actuators.png"
+    "Code/results/simulation_new/comparison_plots.fig",
+    "Code/results/simulation_new/comparison_results.mat",
+    "Code/results/simulation_new/comparison_summary.csv",
+    "Code/results/simulation_new/PID_plots.fig",
+    "Code/results/simulation_new/PID_results.mat",
+    "Code/results/simulation_new/PID_summary.csv",
+    "Code/results/simulation_new",
+    "Report/bicopter_paper.tex"
   ]
 }

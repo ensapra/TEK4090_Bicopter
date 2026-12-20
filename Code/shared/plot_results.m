@@ -1,5 +1,5 @@
 function figs = plot_results(input,folder)
-% Simulation images go next to the results file; hardware images go to Report/figures.
+% Save plots next to the results.
 if ischar(input) || isstring(input)
     loaded = load(input,'result');
     r = loaded.result;
@@ -19,7 +19,7 @@ if isHardware
 end
 figs(end+1) = plot_actuators(trace,r.config.motor,isHardware);
 figureNames{end+1} = 'actuators';
-export_figures(figs,figureNames,folder,r.label,methods,isHardware);
+export_figures(figs,figureNames,folder,r.label,isHardware);
 end
 
 function fig = plot_performance(r,methods)
@@ -167,19 +167,19 @@ if isHardware
 end
 end
 
-function export_figures(figs,figureNames,folder,label,methods,isHardware)
+function export_figures(figs,figureNames,folder,label,isHardware)
+label = char(label);
 if isHardware
     savefig(figs,fullfile(folder,'plots.fig'));
-    folder = fullfile(fileparts(fileparts(fileparts(mfilename('fullpath')))),'Report','figures');
-    if numel(methods) == 1, label = ['hardware_' char(methods(1))]; else, label = 'hardware_comparison'; end
+    images = true(size(figureNames));
 else
-    label = char(label);
     savefig(figs,fullfile(folder,[label '_plots.fig']));
+    % Export only the simulation images used in the paper.
+    images = strcmp(label,'comparison') & ismember(figureNames,{'performance','responses'});
 end
-for k = 1:numel(figs)
+for k = find(images)
     file = fullfile(folder,[label '_' figureNames{k} '.png']);
     exportgraphics(figs(k),file,'Resolution',180,'BackgroundColor','white');
-    if isHardware, copyfile(file,fullfile(folder,['hardware_' figureNames{k} '.png']),'f'); end
 end
 end
 
