@@ -46,13 +46,8 @@ save(fullfile(c.output,['latest_' label '.mat']),'result','-v7.3');
 if ~result.batteryComparable
     warning('Battery variation exceeds the configured limit. Repeat matched-voltage runs before comparing controllers.');
 end
-files = fullfile(c.output,strcat('latest_hardware_',cellstr(c.methods),'.mat'));
-[trials,c,bank] = matching_cases(files,c,bank);
-if isempty(trials), return; end
-comparison = case_results(trials,c,bank,'hardware','hardware_comparison',hardware_folder(c,'hardware_comparison'));
-if ~comparison.batteryComparable
-    warning('The hardware cases have unmatched battery voltage. Repeat comparable-charge blocks before ranking controllers.');
-end
+[~,figs] = hardware_comparison(c,bank);
+delete(figs); % Saved above. compare_hardware shows them.
 end
 
 function report_stop(last,c)
@@ -69,12 +64,4 @@ end
 
 function print_progress(c,method,repeat,stages)
 fprintf('%s: completed sweep %d/%d (%d stages)\n',c.methods(method),repeat,c.reference.repeats,stages);
-end
-
-function folder = hardware_folder(c,label)
-if ~isfolder(c.output), mkdir(c.output); end
-[~,suffix] = fileparts(tempname(c.output));
-folder = fullfile(c.output,[char(datetime('now','Format','yyyyMMdd_HHmmss')) '_' label '_' suffix]);
-mkdir(folder);
-fprintf('Saving hardware results in %s\n',folder);
 end

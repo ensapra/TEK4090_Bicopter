@@ -7,7 +7,7 @@ matched = false; key = '';
 result = publish_simulation(c,@write_run,'comparison_*');
 other = char(c.methods(c.methods ~= label));
 if ~matched
-    warning('Bicopter:NoComparison','The saved %s run is missing or used other settings, so the old comparison was removed. Run simulate_%s to rebuild it; the paper will not compile until then.',other,lower(other));
+    warning('Bicopter:NoComparison','The saved %s run is missing or used other settings, so the old comparison was removed. Run simulate_%s with the same settings, or compare_simulate, to rebuild it; the paper will not compile until then.',other,lower(other));
     return
 end
 study = fullfile(c.output,'simulation','gain_study_numbers.tex');
@@ -23,7 +23,8 @@ end
         matched = ~isempty(both);
         if ~matched, return; end
         key = settings_key(merged);
-        comparison = case_results(both,merged,banks,'simulation','comparison',stage);
+        [comparison,figs] = case_results(both,merged,banks,'simulation','comparison',stage);
+        delete(figs); % Saved above. compare_simulate shows them.
         write_numbers(fullfile(stage,'comparison_numbers.tex'),'sim',comparison_numbers(comparison,key));
     end
 end

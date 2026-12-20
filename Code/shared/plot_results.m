@@ -8,7 +8,6 @@ else
     r = input;
 end
 methods = r.config.methods(ismember(r.config.methods,unique(r.summary.Method)));
-isHardware = strcmpi(r.kind,'hardware');
 staged = isfield(r.trials{1},'stage');
 selected = select_runs(r,methods,staged);
 summary = r.summary;
@@ -20,14 +19,10 @@ if staged
 end
 figs(1) = plot_performance(summary,r.config,methods,selected);
 [figs(2),trace] = plot_responses(r,methods,selected,staged);
-figureNames = {'performance','responses'};
-if isHardware
-    figs(end+1) = plot_battery(summary,methods,selected);
-    figureNames{end+1} = 'battery';
-end
-figs(end+1) = plot_actuators(trace,r.config.motor,isHardware);
-figureNames{end+1} = 'actuators';
-export_figures(figs,figureNames,folder,r.label,isHardware);
+figs(3) = plot_battery(summary,methods,selected);
+figs(4) = plot_actuators(trace,r.config.motor);
+figureNames = {'performance','responses','battery','actuators'};
+export_figures(figs,figureNames,folder,r.label,strcmpi(r.kind,'hardware'));
 end
 
 function selected = select_runs(r,methods,staged)
@@ -57,7 +52,7 @@ end
 end
 
 function fig = plot_performance(s,c,methods,selected)
-fig = figure('Name','Controller comparison');
+fig = figure;
 tiledlayout(fig,2,2);
 fields = {'RMSE_deg','SettlingTime','WorstTailError','SettledFraction'};
 labels = {'Angle RMSE (deg)','Settling time (s)','Worst tail |angle error| (deg)','Settled transition fraction'};
@@ -101,7 +96,7 @@ end
 end
 
 function [fig,t] = plot_responses(r,methods,selected,staged)
-fig = figure('Name','Example responses','Position',[100 100 900 (240+110*staged)*numel(methods)]);
+fig = figure('Position',[100 100 900 (240+110*staged)*numel(methods)]);
 if staged
     tiledlayout(fig,2*numel(methods),2,'TileSpacing','compact','Padding','compact');
     for j = 1:numel(methods)
@@ -147,17 +142,18 @@ end
 end
 
 function fig = plot_battery(s,methods,selected)
-fig = figure('Name','Battery and test order');
+volts = round(s.VoltageMean,4); % Hide rounding noise in the constant simulated supply.
+fig = figure;
 tiledlayout(fig,2,1);
 nexttile;
-plot(s.VoltageMean,'o-');
+plot(volts(~s.Unlimited),'o-');
 ylabel('Mean battery voltage (V)');
 grid on;
 nexttile;
 hold on;
 for j = 1:numel(methods)
     ix = selected(j).rows;
-    scatter(s.VoltageMean(ix),s.RMSE_deg(ix),35,'filled','DisplayName',methods(j));
+    scatter(volts(ix),s.RMSE_deg(ix),35,'filled','DisplayName',methods(j));
 end
 xlabel('Mean voltage (V)');
 ylabel('Angle RMSE (deg)');
@@ -165,8 +161,8 @@ legend('Location','best');
 grid on;
 end
 
-function fig = plot_actuators(t,motor,isHardware)
-fig = figure('Name','Actuators and sensors');
+function fig = plot_actuators(t,motor)
+fig = figure;
 tiledlayout(fig,2,2);
 nexttile;
 plot(t.TrialTime,t.RawControl,t.TrialTime,t.AppliedControl);
@@ -175,20 +171,18 @@ nexttile;
 plot(t.TrialTime,t.PWM_R,t.TrialTime,t.PWM_L);
 yline(motor.min,'--'); yline(motor.max,'--');
 ylabel('Motor PWM'); xlabel('Time (s)'); legend('Right','Left'); grid on;
-if isHardware, nexttile; else, nexttile([1 2]); end
+nexttile;
 plot(t.TrialTime,rad2deg(t.GyroRate));
 ylabel('Gyroscope rate (deg/s)'); xlabel('Time (s)'); grid on;
-% The simulated supply is constant, so only hardware has a voltage panel.
-if isHardware
-    nexttile;
-    yyaxis left; plot(t.TrialTime,t.Voltage); ylabel('Battery (V)');
-    yyaxis right; plot(t.TrialTime,100*t.SOC); ylabel('Approximate SOC (%)');
-    xlabel('Time (s)'); grid on;
-end
+nexttile;
+yyaxis left; plot(t.TrialTime,t.Voltage); ylabel('Battery (V)');
+yyaxis right; plot(t.TrialTime,100*t.SOC); ylabel('Approximate SOC (%)');
+xlabel('Time (s)'); grid on;
 end
 
 function export_figures(figs,figureNames,folder,label,isHardware)
 label = char(label);
+for k = 1:numel(figs), figs(k).Name = [label ': ' figureNames{k}]; end
 if isHardware
     savefig(figs,fullfile(folder,'plots.fig'));
     images = true(size(figureNames));

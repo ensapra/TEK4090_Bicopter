@@ -1,4 +1,4 @@
-function result = case_results(trials,c,bank,kind,label,folder)
+function [result,figs] = case_results(trials,c,bank,kind,label,folder)
 % Summarise a run and write its files. Simulation files start with the label.
 [summary,limits] = summarize_results(trials,c);
 result = struct('kind',string(kind),'label',string(label),'config',c,'controllers',{bank},'trials',{trials},'summary',summary,'limits',limits);
@@ -11,7 +11,7 @@ if strcmp(kind,'simulation'), prefix = [char(label) '_']; end
 writetable(summary,fullfile(folder,[prefix 'summary.csv']));
 save(fullfile(folder,[prefix 'results.mat']),'result','-v7.3');
 disp(limits);
-plot_results(result,folder);
+figs = plot_results(result,folder);
 end
 function [summary,limits] = summarize_results(trials,c)
 rows = cell(numel(trials),19);

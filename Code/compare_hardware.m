@@ -1,6 +1,13 @@
 function comparison = compare_hardware(hardwareFile,simulationFile)
 % Pair a saved Arduino sweep with a saved simulation of the same controller.
 % Use the first repeat of the nominal, limited simulation as the baseline.
+% With no files (or only a config), show the latest PID/LQR hardware comparison.
+if nargin == 0 || isstruct(hardwareFile)
+    addpath(fullfile(fileparts(mfilename('fullpath')),'shared'));
+    if nargin == 0, c = bicopter_config(); else, c = hardwareFile; end
+    comparison = compare_latest(c);
+    return
+end
 hardware = load(hardwareFile,'result');
 simulation = load(simulationFile,'result');
 h = hardware.result;
@@ -59,4 +66,21 @@ comparison.ReliabilityAgrees = comparison.Comparable ...
 comparison.RMSEDifference_deg = comparison.HardwareRMSE_deg-comparison.SimulationRMSE_deg;
 folder = fileparts(hardwareFile);
 writetable(comparison,fullfile(folder,'simulation_comparison.csv'));
+end
+
+function result = compare_latest(c)
+% Only reads saved runs; the motors are never started.
+for method = c.methods
+    file = fullfile(c.output,['latest_hardware_' char(method) '.mat']);
+    if ~isfile(file)
+        error('Bicopter:MissingRun','No saved %s hardware run in %s. Run hardware_%s first.',method,c.output,lower(method));
+    end
+end
+% Match the two runs with each other, not with the current settings.
+saved = load(file,'result').result;
+saved.config.output = c.output;
+result = hardware_comparison(saved.config,saved.controllers);
+if isempty(result)
+    error('Bicopter:MismatchedRuns','The latest PID and LQR hardware runs used different settings. Repeat one of them with the settings of the other.');
+end
 end
