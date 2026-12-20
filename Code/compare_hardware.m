@@ -29,8 +29,8 @@ for j = 1:numel(fields)
     end
 end
 if h.config.Ts ~= s.config.Ts || ~isequal(h.config.motor,s.config.motor) ...
-        || ~isequal(h.config.criteria,s.config.criteria)
-    error('Bicopter:ComparisonProtocol','Compare runs with the same sample time, motor limits and tracking criteria.');
+        || ~isequal(h.config.criteria,s.config.criteria) || ~isequal(h.config.safety,s.config.safety)
+    error('Bicopter:ComparisonProtocol','Compare runs with the same sample time, motor and angle limits and tracking criteria.');
 end
 for method = reshape(methods,1,[])
     hi = find(h.config.methods==method,1);

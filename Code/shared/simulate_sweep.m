@@ -4,7 +4,9 @@ if nargin < 5, unlimited = false; end
 freqs = c.reference.sweepFrequencies;
 rng(c.seed+1000*repeat+100*scenario+round(100*freqs(1)),'twister');
 [~,p,A,B,C,D,aw] = design_controllers(c);
-if unlimited, p.min=-1e6; p.max=1e6; end
+if unlimited
+    error('Bicopter:SharedLimits','Simulation must use the same PWM limits as hardware.');
+end
 model=c.model;
 if ~isempty(c.sim.plants), model=c.sim.plants(scenario); end
 [Ad,Bd,x]=plant_model(model,c.Ts);

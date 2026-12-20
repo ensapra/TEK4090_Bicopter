@@ -85,7 +85,7 @@ file = fullfile(c.output,['identification_' char(datetime('now','Format','yyyyMM
 save(file,'trial','c');
 writetable(trial.data,strrep(file,'.mat','.csv'));
 fprintf('Identification data saved to %s\n',file);
-if trial.metrics.fault < 0, warning('Identification hit a safety stop. Data saved; reduce excitation and inspect before another run.'); end
+if trial.metrics.fault < 0, warning('Identification stopped early: %s Data saved; inspect it before another run.',stop_text(trial.metrics.fault)); end
 figure('Name','Identification data');
 tiledlayout(3,1);
 nexttile; plot(trial.data.TrialTime,rad2deg(trial.data.Angle)); ylabel('Angle (deg)'); grid on;

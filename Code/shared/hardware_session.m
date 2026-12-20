@@ -21,40 +21,56 @@ if sweep
     stageDurations = c.reference.cycles./frequencies;
     duration = sum(stageDurations)+numel(frequencies)*(c.hardware.timeout+1);
 end
-id = randi([1 2^20]);
+% Use the clock: randi repeats after a MATLAB restart or a seeded simulation.
+id = 1+mod(floor(10*posixtime(datetime('now'))),2^24-1);
 command = single([id method frequency c.reference.amplitude duration 0 amplitude 0]);
 if sweep, command(6) = single(stageDurations(1)); end
 wait_for_board(tcp,command,c,p.BuildID);
+command(8) = 1;
+[first,zero] = start_run(tcp,command,c,p);
 
 if sweep
-    trial = receive_sweep(tcp,command,c,method,repeat,frequencies,stageDurations);
+    trial = receive_sweep(tcp,command,c,method,repeat,frequencies,stageDurations,first);
+    for j = 1:numel(trial), trial{j}.zeroAngle = zero; end
 else
-    trial = receive_trial(tcp,command,c,method,frequency,repeat,duration);
+    trial = receive_trial(tcp,command,c,method,frequency,repeat,duration,first);
+    trial.zeroAngle = zero;
     clear cleanup
 end
 end
 
 function wait_for_board(tcp,command,c,buildID)
+% Stay disarmed until the board has measured where the arm rests for this run.
+fprintf('Let the arm lie still on either side. KEEP CLEAR OF THE PROPELLERS: they start after about %g s.\n',c.sensor.calibrationTime);
 write(tcp,command,'single');
 lastSend = tic;
 started = tic;
+id = double(command(1));
 buffer = zeros(1,18);
 records = 0;
 matched = false;
-while toc(started) < c.sensor.calibrationTime+5
+own = zeros(0,18);
+window = round(c.sensor.calibrationTime/c.Ts);
+while toc(started) < c.hardware.zeroTimeout
     lastSend = heartbeat(tcp,command,lastSend,c.hardware.heartbeat);
     rows = receive_rows(tcp);
     if ~isempty(rows)
         records = records+size(rows,1);
-        if ~matched, buffer = rows(end,:); end
-        project = rows(rows(:,18) == buildID,:);
-        if ~isempty(project)
-            if ~matched, fprintf('Project telemetry received. Waiting for gyro calibration...\n'); end
-            matched = true;
-            buffer = project(end,:);
-            if buffer(12) == 1, return; end
+        buffer = rows(end,:);
+        project = rows(:,18) == buildID;
+        matched = matched || any(project);
+        % Rows from an earlier run can still be waiting. Their run ID differs.
+        own = [own; rows(project & rows(:,2) == id,:)]; %#ok<AGROW>
+        own = own(max(1,end-window+1):end,:);
+        if ~isempty(own)
+            if own(end,12) == 1
+                return
+            elseif own(end,12) == -3
+                error('bicopter:RestAngle','The arm rests at %.1f deg. %s Motors not started.',rad2deg(own(end,17)),stop_text(-3));
+            end
         end
     end
+    if isempty(own) && toc(started) > c.sensor.calibrationTime+5, break; end
     pause(0.005);
 end
 bytes = records*18*8+tcp.NumBytesAvailable;
@@ -66,12 +82,56 @@ elseif records == 0
 elseif ~matched
     error('bicopter:TargetParameters','Board settings ID %.0f differs from MATLAB ID %.0f. Rebuild and deploy %s.',buffer(18),buildID,c.hardware.model);
 end
-error('bicopter:Calibration','Calibration incomplete after %d records. Status %g, gyro %.3f deg/s, accelerometer angle %.2f deg. Hold the arm still for %.1f s with gyro below %.2f deg/s.', ...
-    records,buffer(12),rad2deg(buffer(6)),rad2deg(buffer(14)),c.sensor.calibrationTime,rad2deg(c.sensor.stationaryRate));
+if isempty(own)
+    error('bicopter:CommandIgnored','The board is running but did not take the command for this run. Motors not started. Close any other MATLAB client, restart the board and run again.');
+elseif own(end,12) == -5 || any(~isfinite(own(:,6)))
+    error('bicopter:Sensor','%s Motors not started.',stop_text(-5));
+end
+peak = max(abs(own(:,6)));
+if peak >= c.sensor.stationaryRate
+    error('bicopter:ArmMoving','Not ready after %.0f s because the arm kept moving (gyro up to %.2f deg/s, limit %.2f). Motors not started. Let the arm come to rest for %.0f s and run again. If it was still, the gyro bias is too large for c.sensor.stationaryRate.', ...
+        toc(started),rad2deg(peak),rad2deg(c.sensor.stationaryRate),c.sensor.calibrationTime);
+end
+error('bicopter:ArmMoving','Not ready after %.0f s. The gyro is quiet, but the accelerometer angle drifts or does not read 1 g (now %.1f deg). Motors not started. Let the arm lie still, check the IMU and run again.', ...
+    toc(started),rad2deg(own(end,14)));
 end
 
-function trial = receive_trial(tcp,command,c,method,frequency,repeat,duration)
-command(8) = 1;
+function [first,zero] = start_run(tcp,command,c,p)
+% Arm the board and follow its start. Returns the first rows of the run itself.
+fprintf('MOTORS STARTING. Keep clear of the propellers.\n');
+write(tcp,command,'single');
+lastSend = tic;
+lastReceive = tic;
+timer = tic;
+status = 1;
+while toc(timer) < 3*p.zeroing.timeout+c.hardware.timeout
+    lastSend = heartbeat(tcp,command,lastSend,c.hardware.heartbeat);
+    rows = receive_rows(tcp);
+    rows = rows(rows(:,2) == command(1) & rows(:,18) == p.BuildID,:);
+    if ~isempty(rows), lastReceive = tic; end
+    for k = 1:size(rows,1)
+        if rows(k,12) == status, continue; end
+        status = rows(k,12);
+        if status < 0, error('bicopter:NotStarted','%s',stop_text(status)); end
+        switch status
+            case 3, fprintf('Tipping the arm to its other side with one motor...\n');
+            case 4, fprintf('Motors off. Measuring the other side...\n');
+            case 5
+                zero = rows(k,4);
+                fprintf('Zero correction %.2f deg, stops at +/-%.1f deg. Lifting the arm level...\n',rad2deg(zero),rad2deg(rows(k,17)));
+            case 2
+                fprintf('Arm level. Starting the run.\n');
+                first = rows(k:end,:);
+                return
+        end
+    end
+    if toc(lastReceive) > c.hardware.timeout, error('bicopter:Telemetry','Telemetry lost; stopping the run.'); end
+    pause(0.002);
+end
+error('bicopter:NotStarted','The run did not start in time. Restart the board and run again.');
+end
+
+function trial = receive_trial(tcp,command,c,method,frequency,repeat,duration,first)
 id = command(1);
 write(tcp,command,'single');
 lastSend = tic;
@@ -82,7 +142,8 @@ count = 0;
 try
     while toc(timer) < duration+c.hardware.timeout+1
         lastSend = heartbeat(tcp,command,lastSend,c.hardware.heartbeat);
-        incoming = receive_rows(tcp);
+        incoming = [first;receive_rows(tcp)];
+        first = [];
         if ~isempty(incoming)
             lastReceive = tic;
             incoming = incoming(incoming(:,2) == id,:);
@@ -105,7 +166,7 @@ terminal = rows(end,:);
 active = rows(:,12) == 2;
 if terminal(12) < 0, active(end) = true; end
 rows = rows(active,:);
-if isempty(rows), error('bicopter:HardwareStopped','Target did not start the run (status %g).',terminal(12)); end
+if isempty(rows), error('bicopter:HardwareStopped','The run did not start. %s',stop_text(terminal(12))); end
 trial = hardware_trial(c,method,frequency,repeat,duration);
 trial.hostDuration = hostDuration;
 
@@ -134,8 +195,7 @@ end
 end
 
 
-function trials = receive_sweep(tcp,command,c,method,repeat,frequencies,stageDurations)
-command(8) = 1;
+function trials = receive_sweep(tcp,command,c,method,repeat,frequencies,stageDurations,first)
 id = command(1);
 lastReceive = tic;
 trials = cell(1,numel(frequencies));
@@ -154,7 +214,8 @@ for j = 1:numel(frequencies)
     try
         while toc(stageClock) < duration+c.hardware.timeout+1
             lastSend = heartbeat(tcp,command,lastSend,c.hardware.heartbeat);
-            incoming = receive_rows(tcp);
+            incoming = [first;receive_rows(tcp)];
+            first = [];
             if ~isempty(incoming)
                 incoming = incoming(incoming(:,2)==id,:);
                 if ~isempty(incoming), lastReceive = tic; end

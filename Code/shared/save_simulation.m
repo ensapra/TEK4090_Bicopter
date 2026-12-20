@@ -32,9 +32,10 @@ end
 function v = comparison_numbers(r,key)
 % Values quoted in the paper, from the first repeat and scenario with PWM limits.
 c = r.config; v.Settings = key;
-f3 = @(x) number_text('%.3f',x); f2 = @(x) number_text('%.2f',x); f0 = @(x) number_text('%.0f',x);
+f2 = @(x) number_text('%.2f',x); f0 = @(x) number_text('%.0f',x); fz = @(x) number_text('%.3g',x);
 grid = c.reference.sweepFrequencies;
-v.GridStart = f3(grid(1)); v.GridStep = f3(grid(2)-grid(1)); v.GridLast = f0(numel(grid)-1);
+v.GridStart = fz(grid(1)); v.GridEnd = fz(grid(end)); v.GridLast = f0(numel(grid)-1);
+v.GridStep = f0(100*((grid(end)/grid(1))^(1/(numel(grid)-1))-1)); % Percent per stage.
 for method = c.methods
     t = r.trials(cellfun(@(q) q.method == method && ~q.unlimited && q.repeat == 1 && q.scenario == 1,r.trials));
     m = cellfun(@(q) q.metrics,t); f = cellfun(@(q) q.frequency,t);
@@ -47,8 +48,8 @@ for method = c.methods
     end
     n = [upper(extractBefore(char(method),2)) lower(extractAfter(char(method),1))];
     v.([n 'Stages']) = f0(numel(t));
-    v.([n 'LastPass']) = f3(passHz);
-    v.([n 'FirstFail']) = f3(f(end));
+    v.([n 'LastPass']) = fz(passHz);
+    v.([n 'FirstFail']) = fz(f(end));
     v.([n 'Settled']) = f0(sum(tr.Settled));
     v.([n 'Missed']) = f0(sum(~tr.Settled));
     v.([n 'Clipped']) = sprintf('%.3g',100*last.saturationFraction);
@@ -67,6 +68,7 @@ v.DampingRate = g(c.model.dampingRate); v.MotorTau = g(c.model.motorTau);
 v.SampleTime = g(c.Ts);
 v.Stiffness = f2(c.model.stiffness);
 v.Amplitude = g(rad2deg(c.reference.amplitude)); v.Cycles = g(c.reference.cycles);
+v.Tolerance = g(rad2deg(c.criteria.tolerance)); v.Dwell = g(c.criteria.dwell); v.AngleLimit = g(rad2deg(c.safety.angle));
 v.PwmBase = g(c.motor.base); v.PwmTrim = g(c.motor.trim); v.PwmLow = g(c.motor.min); v.PwmHigh = g(c.motor.max);
 v.FusionTau = g(c.sensor.fusionTau); v.RateTau = g(c.sensor.rateTau); v.PidRateTau = g(c.pid.rateTau);
 v.Voltage = g(c.battery.nominal);

@@ -13,9 +13,7 @@ bank = design_controllers(c);
 trials = {};
 for rep = 1:c.reference.repeats
     for scenario = 1:max(1,numel(c.sim.plants))
-        for unlimited = [false true]
-            trials = [trials simulate_sweep(c,method,rep,scenario,unlimited)]; %#ok<AGROW>
-        end
+        trials = [trials simulate_sweep(c,method,rep,scenario,false)]; %#ok<AGROW>
     end
     print_progress(c,method,rep,numel(trials));
 end
@@ -56,7 +54,7 @@ if last.terminalStatus == -2
     error('bicopter:AngleLimit','Angle stop: estimated %.2f deg at %.2f s (limit +/-%.1f deg). Both PWM outputs are off. Partial sweep data saved in %s.', ...
         rad2deg(stopped.Angle),stopped.TrialTime,rad2deg(c.safety.angle),c.output);
 elseif last.terminalStatus < 0
-    error('bicopter:HardwareStopped','Run stopped (status %g). Partial sweep data saved in %s.',last.terminalStatus,c.output);
+    error('bicopter:HardwareStopped','Run stopped: %s Partial sweep data saved in %s.',stop_text(last.terminalStatus),c.output);
 else
     error('bicopter:HardwareStopped','Hardware sweep ended unexpectedly. Partial data saved in %s.',c.output);
 end

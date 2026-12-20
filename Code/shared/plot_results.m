@@ -112,11 +112,11 @@ if staged
         yyaxis right; stairs(ft,ff,'Color',[.8 .3 .2],'DisplayName','Tested frequency'); ylabel('Cycle frequency (Hz)');
         last=stages{end}; passing=stages(cellfun(@(q) q.metrics.reliable,stages));
         verdict='PASS'; if ~last.metrics.reliable, verdict='FAIL'; end
-        if isempty(passing), passText='none'; else, passText=sprintf('%.3f Hz',max(cellfun(@(q) q.frequency,passing))); end
+        if isempty(passing), passText='none'; else, passText=sprintf('%.3g Hz',max(cellfun(@(q) q.frequency,passing))); end
         if last.metrics.reliable
-            resultText=sprintf('grid ended at %.3f Hz',last.frequency);
+            resultText=sprintf('grid ended at %.3g Hz',last.frequency);
         else
-            resultText=sprintf('failed at stage %d (%.3f Hz)',last.stage,last.frequency);
+            resultText=sprintf('failed at stage %d (%.3g Hz)',last.stage,last.frequency);
         end
         title(sprintf('%s continuous sweep: %s; last passing %s; %s',methods(j),verdict,passText,resultText));
         xlabel('Sweep time (s)'); grid on;
@@ -213,7 +213,7 @@ end
 yline([-tol tol],'k--'); xline(hp-c.criteria.dwell,'k:');
 xlim([0 hp]); ylim(4*tol*[-1 1]); grid on;
 xlabel('Time after switch (s)'); ylabel('Angle error (deg)');
-title(sprintf('%s at %.3f Hz: %d of %d settled',q.method,q.frequency,sum(tr.Settled),height(tr)));
+title(sprintf('%s at %.3g Hz: %d of %d settled',q.method,q.frequency,sum(tr.Settled),height(tr)));
 end
 function v = stage_tail_error(q,c)
 v=NaN;

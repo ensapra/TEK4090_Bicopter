@@ -54,6 +54,8 @@ p = struct('Ts',c.Ts,'base',c.motor.base,'min',c.motor.min,'max',c.motor.max, ..
     'adcReference',battery.adcReference,'adcCounts',battery.adcCounts, ...
     'dividerRatio',battery.dividerRatio,'voltageOffset',battery.offset, ...
     'holdTime',c.identification.hold,'excitation',c.identification.amplitude);
+% Only hardware_config sets this. It turns on the zeroing before every run.
+if isfield(sensor,'zeroing'), p.zeroing = sensor.zeroing; end
 p.min = round(max(0,min(255,p.min)));
 p.max = round(max(p.min,min(255,p.max)));
 nControllers = numel(bank);

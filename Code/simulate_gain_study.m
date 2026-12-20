@@ -99,7 +99,7 @@ end
 function v = study_numbers(study,names)
 % Values quoted in the paper.
 c = study.config; s = study.summary; v.Settings = settings_key(c);
-f2 = @(x) number_text('%.2f',x); f1 = @(x) number_text('%.1f',x); f3 = @(x) number_text('%.3f',x); f0 = @(x) number_text('%.0f',x);
+f2 = @(x) number_text('%.2f',x); f1 = @(x) number_text('%.1f',x); fz = @(x) number_text('%.3g',x); f0 = @(x) number_text('%.0f',x);
 v.Kp = f1(study.gains.LQR(1)); v.Ki = f1(study.gains.LQR(2)); v.Kd = f1(study.gains.LQR(3));
 cases = {'Pid','Equal','Lqr'}; plants = {'','Rig'};
 for k = 1:3
@@ -108,26 +108,27 @@ for k = 1:3
         if any(isnan(s.FirstFailHz(ix))), error('Bicopter:NoBracket','%s has a sweep without a failing stage, so the paper values cannot be written.',names(k)); end
         v.([cases{k} plants{p} 'LastPass']) = span(s.LastPassHz(ix));
         v.([cases{k} plants{p} 'FirstFail']) = span(s.FirstFailHz(ix));
-        v.([cases{k} plants{p} 'Estimate']) = f3(l.PredictedLimitHz);
-        v.([cases{k} plants{p} 'NoiseFree']) = f3(l.NoiseFreeFirstFailHz);
+        v.([cases{k} plants{p} 'Estimate']) = fz(l.PredictedLimitHz);
+        v.([cases{k} plants{p} 'NoiseFree']) = fz(l.NoiseFreeFirstFailHz);
     end
     l = study.linear(study.linear.Case == names(k) & study.linear.Plant == 1,:);
     v.([cases{k} 'Pole']) = f2(l.SlowPoleReal);
     if l.SlowPoleImag > 0, v.([cases{k} 'Pole']) = [f2(l.SlowPoleReal) '\pm' f2(l.SlowPoleImag) '\mathrm{j}']; end
+    z = study.poles{k,1}(3); % Next slowest pair on the nominal plant, which sets the approach.
+    v.([cases{k} 'NextPole']) = [f2(real(z)) '\pm' f2(abs(imag(z))) '\mathrm{j}'];
     v.([cases{k} 'Settling']) = f2(l.SettlingTime); v.([cases{k} 'Overshoot']) = f0(l.OvershootPercent);
     v.([cases{k} 'DampingRatio']) = f2(l.SlowPoleDamping); v.([cases{k} 'TimeConstant']) = f1(-1/l.SlowPoleReal);
     v.([cases{k} 'Period']) = f1(2*pi/l.SlowPoleImag);
 end
 first = s.FirstFailHz(s.Case == names(3) & s.Plant == 1); quiet = study.linear.NoiseFreeFirstFailHz(study.linear.Case == names(3) & study.linear.Plant == 1);
 v.LqrEarlySeeds = f0(sum(first < quiet-1e-9));
-v.LqrEarlySteps = f0(round((quiet-min(first))/diff(c.reference.sweepFrequencies(1:2))));
 v.Seeds = f0(numel(study.seeds));
 end
 
 function text = span(x)
-text = number_text('%.3f',min(x));
-if any(isnan(x)) && ~all(isnan(x)), text = ['none--' number_text('%.3f',max(x))]; return; end
-if max(x)-min(x) > 1e-9, text = sprintf('%.3f--%.3f',min(x),max(x)); end
+text = number_text('%.3g',min(x));
+if any(isnan(x)) && ~all(isnan(x)), text = ['none--' number_text('%.3g',max(x))]; return; end
+if max(x)-min(x) > 1e-9, text = sprintf('%.3g--%.3g',min(x),max(x)); end
 end
 
 function [z,angle] = linear_loop(c,d,model)
