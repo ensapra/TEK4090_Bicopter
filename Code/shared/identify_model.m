@@ -102,8 +102,10 @@ rng(c.seed+1100+round(100*frequency),'twister');
 model = c.model;
 if ~isempty(c.sim.plants), model = c.sim.plants(1); end
 [Ad,Bd,x] = plant_model(model,c.Ts);
+plant = struct('A',Ad,'B',Bd);
+controller = {p,A,B,C,D,aw};
 cmd = [1 4 frequency c.reference.amplitude duration 0 c.identification.amplitude 0];
-s = calibrate_simulation(c,x,target_step(),cmd,p,A,B,C,D,aw);
+s = calibrate_simulation(c,x,target_step(),cmd,controller{:});
 cmd(8) = 1;
 n = round(duration/c.Ts);
 rows = zeros(n,18);
@@ -115,15 +117,9 @@ for k = 1:n
     if c.sim.voltageEnabled
         voltage = c.battery.start+(c.battery.end-c.battery.start)*(k-1)/max(1,n-1);
     end
-    [accel,gyro] = simulated_sensors(x,c);
-    adc = simulated_adc_value(voltage,c);
-    [s,~,row] = target_step(s,accel,gyro,adc,cmd,1,p,A,B,C,D,aw);
-    rows(k,:) = row;
     truth(k,:) = x';
-    gain = (voltage/c.battery.nominal)^c.battery.exponent;
     disturbance = c.sim.disturbancePWM*sin(2*pi*0.37*(k-1)*c.Ts);
-    x = Ad*x+Bd*[gain*row(8)+disturbance;1];
-    [rows(k,12),reason] = simulation_stop(row(12),x(1),started,c.sim.timeout,c);
+    [s,x,rows(k,:),reason] = simulate_sample(c,s,x,cmd,controller,plant,voltage,disturbance,started);
     if rows(k,12) ~= 2
         rows = rows(1:k,:);
         truth = truth(1:k,:);

@@ -9,12 +9,20 @@ else
 end
 methods = r.config.methods(ismember(r.config.methods,unique(r.summary.Method)));
 isHardware = strcmpi(r.kind,'hardware');
-
-figs(1) = plot_performance(r,methods);
-[figs(2),trace] = plot_responses(r,methods);
+staged = isfield(r.trials{1},'stage');
+selected = select_runs(r,methods,staged);
+summary = r.summary;
+summary.WorstTailError = NaN(height(summary),1);
+if staged
+    for k = find(~summary.Unlimited)'
+        summary.WorstTailError(k) = stage_tail_error(r.trials{k},r.config);
+    end
+end
+figs(1) = plot_performance(summary,r.config,methods,selected);
+[figs(2),trace] = plot_responses(r,methods,selected,staged);
 figureNames = {'performance','responses'};
 if isHardware
-    figs(end+1) = plot_battery(r.summary,methods);
+    figs(end+1) = plot_battery(summary,methods,selected);
     figureNames{end+1} = 'battery';
 end
 figs(end+1) = plot_actuators(trace,r.config.motor,isHardware);
@@ -22,8 +30,33 @@ figureNames{end+1} = 'actuators';
 export_figures(figs,figureNames,folder,r.label,isHardware);
 end
 
-function fig = plot_performance(r,methods)
+function selected = select_runs(r,methods,staged)
 s = r.summary;
+freqs = unique(s.Frequency);
+middleFrequency = freqs(ceil(numel(freqs)/2));
+for j = 1:numel(methods)
+    rows = find(s.Method == methods(j) & ~s.Unlimited);
+    selected(j) = struct('rows',rows,'example',[],'failure',[]); %#ok<AGROW>
+    if isempty(rows), continue; end
+    if staged
+        hasStage = cellfun(@(q) isfield(q,'stage'),r.trials(rows));
+        stageRows = rows(hasStage);
+        [~,order] = sort(cellfun(@(q) q.stage,r.trials(stageRows)));
+        stageRows = stageRows(order);
+        first = rows(1);
+        sameRun = s.Repeat(stageRows) == s.Repeat(first) ...
+            & s.Scenario(stageRows) == s.Scenario(first);
+        selected(j).example = stageRows(sameRun);
+        failed = stageRows(~s.Reliable(stageRows));
+        selected(j).failure = failed(1:min(1,numel(failed)));
+    else
+        [~,closest] = min(abs(s.Frequency(rows)-middleFrequency));
+        selected(j).example = rows(closest);
+    end
+end
+end
+
+function fig = plot_performance(s,c,methods,selected)
 fig = figure('Name','Controller comparison');
 tiledlayout(fig,2,2);
 fields = {'RMSE_deg','SettlingTime','WorstTailError','SettledFraction'};
@@ -31,17 +64,12 @@ labels = {'Angle RMSE (deg)','Settling time (s)','Worst tail |angle error| (deg)
 for k = 1:4
     nexttile;
     hold on;
-    isTailError = strcmp(fields{k},'WorstTailError');
     for j = 1:numel(methods)
-        ix = s.Method == methods(j) & ~s.Unlimited;
-        fs = unique(s.Frequency(ix));
+        rows = selected(j).rows;
+        fs = unique(s.Frequency(rows));
         y = nan(size(fs)); low = y; high = y;
         for m = 1:numel(fs)
-            if isTailError
-                values = stage_tail_errors(r,methods(j),fs(m));
-            else
-                values = s.(fields{k})(ix & s.Frequency == fs(m));
-            end
+            values = s.(fields{k})(rows(s.Frequency(rows) == fs(m)));
             values=values(isfinite(values));
             if isempty(values), continue; end
             y(m) = mean(values,'omitnan'); low(m)=min(values); high(m)=max(values);
@@ -52,22 +80,17 @@ for k = 1:4
     ylabel(labels{k});
     grid on;
     if strcmp(fields{k},'SettledFraction')
-        yline(r.config.criteria.requiredTransitionFraction,'k--', ...
-            sprintf('Pass threshold %.0f%%',100*r.config.criteria.requiredTransitionFraction), ...
+        yline(c.criteria.requiredTransitionFraction,'k--', ...
+            sprintf('Pass threshold %.0f%%',100*c.criteria.requiredTransitionFraction), ...
             'LabelHorizontalAlignment','left','HandleVisibility','off');
     end
-    if isTailError
-        tolDeg = rad2deg(r.config.criteria.tolerance);
+    if strcmp(fields{k},'WorstTailError')
+        tolDeg = rad2deg(c.criteria.tolerance);
         yline(tolDeg,'k--',sprintf('Tolerance %.3g deg',tolDeg),'LabelHorizontalAlignment','left','HandleVisibility','off');
         for j=1:numel(methods)
-            if isempty(r.trials) || ~isfield(r.trials{1},'stage'), continue; end
-            stages=r.trials(cellfun(@(q) isfield(q,'stage') && q.method==methods(j) && ~q.unlimited,r.trials));
-            if isempty(stages), continue; end
-            [~,ord]=sort(cellfun(@(q) q.stage,stages)); stages=stages(ord);
-            fail=find(~cellfun(@(q) q.metrics.reliable,stages),1,'first');
-            if ~isempty(fail)
-                q=stages{fail}; y=stage_tail_error(q,r.config);
-                if isfinite(y), plot(q.frequency,y,'kx','MarkerSize',11,'LineWidth',2,'HandleVisibility','off'); end
+            row = selected(j).failure;
+            if ~isempty(row) && isfinite(s.WorstTailError(row))
+                plot(s.Frequency(row),s.WorstTailError(row),'kx','MarkerSize',11,'LineWidth',2,'HandleVisibility','off');
             end
         end
         legend('Location','southoutside','Orientation','horizontal');
@@ -77,19 +100,14 @@ for k = 1:4
 end
 end
 
-function [fig,t] = plot_responses(r,methods)
-s = r.summary;
-staged = isfield(r.trials{1},'stage');
+function [fig,t] = plot_responses(r,methods,selected,staged)
 fig = figure('Name','Example responses','Position',[100 100 900 (240+110*staged)*numel(methods)]);
 if staged
     tiledlayout(fig,2*numel(methods),2,'TileSpacing','compact','Padding','compact');
     for j = 1:numel(methods)
         nexttile(4*j-3,[1 2]);
-        ix = find(s.Method == methods(j) & ~s.Unlimited);
-        if isempty(ix), continue; end
-        rep = s.Repeat(ix(1)); sc = s.Scenario(ix(1));
-        stages = r.trials(cellfun(@(q) q.method == methods(j) && q.repeat == rep && q.scenario == sc && ~q.unlimited,r.trials));
-        [~,order] = sort(cellfun(@(q) q.stage,stages)); stages = stages(order);
+        stages = r.trials(selected(j).example);
+        if isempty(stages), continue; end
         hold on; ft=[]; fr=[]; fa=[]; ff=[];
         for z=1:numel(stages)
             q=stages{z}; d=q.data; tt=q.sweepStart+d.TrialTime;
@@ -116,17 +134,19 @@ if staged
     end
 else
     tiledlayout(fig,numel(methods),1);
-    f = r.screen.Frequency(max(1,ceil(height(r.screen)/2)));
     for j = 1:numel(methods)
-        ix = find(s.Method == methods(j) & s.Frequency == f & ~s.Unlimited,1);
-        nexttile; t = r.trials{ix}.data;
+        nexttile;
+        row = selected(j).example;
+        if isempty(row), continue; end
+        trial = r.trials{row};
+        t = trial.data;
         plot(t.TrialTime,rad2deg(t.Reference),'--',t.TrialTime,rad2deg(t.Angle));
-        ylabel('Angle (deg)'); title(sprintf('%s, %.3f cycle Hz',methods(j),f)); grid on; legend('Reference','Measured');
+        ylabel('Angle (deg)'); title(sprintf('%s, %.3f cycle Hz',methods(j),trial.frequency)); grid on; legend('Reference','Measured');
     end
 end
 end
 
-function fig = plot_battery(s,methods)
+function fig = plot_battery(s,methods,selected)
 fig = figure('Name','Battery and test order');
 tiledlayout(fig,2,1);
 nexttile;
@@ -136,7 +156,7 @@ grid on;
 nexttile;
 hold on;
 for j = 1:numel(methods)
-    ix = s.Method == methods(j) & ~s.Unlimited;
+    ix = selected(j).rows;
     scatter(s.VoltageMean(ix),s.RMSE_deg(ix),35,'filled','DisplayName',methods(j));
 end
 xlabel('Mean voltage (V)');
@@ -195,15 +215,6 @@ yline([-tol tol],'k--'); xline(hp-c.criteria.dwell,'k:');
 xlim([0 hp]); ylim(4*tol*[-1 1]); grid on;
 xlabel('Time after switch (s)'); ylabel('Angle error (deg)');
 title(sprintf('%s at %.3f Hz: %d of %d settled',q.method,q.frequency,sum(tr.Settled),height(tr)));
-end
-function values = stage_tail_errors(r,method,freq)
-values=[];
-if isempty(r.trials) || ~isfield(r.trials{1},'stage'), return; end
-stages=r.trials(cellfun(@(q) q.method==method && ~q.unlimited && abs(q.frequency-freq)<1e-10,r.trials));
-for n=1:numel(stages)
-    v=stage_tail_error(stages{n},r.config);
-    if isfinite(v), values(end+1,1)=v; end %#ok<AGROW>
-end
 end
 function v = stage_tail_error(q,c)
 v=NaN;

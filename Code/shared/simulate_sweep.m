@@ -8,11 +8,13 @@ if unlimited, p.min=-1e6; p.max=1e6; end
 model=c.model;
 if ~isempty(c.sim.plants), model=c.sim.plants(scenario); end
 [Ad,Bd,x]=plant_model(model,c.Ts);
+plant = struct('A',Ad,'B',Bd);
+controller = {p,A,B,C,D,aw};
 s=target_step();
 stageSamples=ceil(c.reference.cycles./freqs/c.Ts-1e-10);
 totalDuration=sum(stageSamples)*c.Ts;
 cmd=[1 method freqs(1) c.reference.amplitude totalDuration 0 0 0];
-s=calibrate_simulation(c,x,s,cmd,p,A,B,C,D,aw);
+s=calibrate_simulation(c,x,s,cmd,controller{:});
 cmd(8) = 1;
 elapsed = 0;
 trials = cell(1,numel(freqs));
@@ -33,18 +35,12 @@ for stage = 1:numel(freqs)
             fraction = min(1,elapsed/totalDuration);
             voltage = c.battery.start+(c.battery.end-c.battery.start)*fraction;
         end
-        [accel,gyro] = simulated_sensors(x,c);
-        adc = simulated_adc_value(voltage,c);
-        [s,~,row] = target_step(s,accel,gyro,adc,cmd,1,p,A,B,C,D,aw);
-
         truth(sample,:) = x';
-        gain = (voltage/c.battery.nominal)^c.battery.exponent;
         disturbance = c.sim.disturbancePWM*sin(2*pi*0.37*elapsed);
-        x = Ad*x+Bd*[gain*row(8)+disturbance;1];
+        [s,x,row,reason] = simulate_sample(c,s,x,cmd,controller,plant,voltage,disturbance,started);
         elapsed = elapsed+c.Ts;
 
         row(3) = (sample-1)*c.Ts;
-        [row(12),reason] = simulation_stop(row(12),x(1),started,c.sim.timeout,c);
         rows(sample,:) = row;
         if row(12) ~= 2
             rows = rows(1:sample,:);

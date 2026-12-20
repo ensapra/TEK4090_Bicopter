@@ -60,10 +60,10 @@ for method = c.methods
     v.([n 'PwmMax']) = f0(max(cellfun(@(q) max([q.data.PWM_R;q.data.PWM_L]),t)));
 end
 v.Transitions = f0(height(tr));
-% Settings shown in the parameter table and the actuator estimate.
-g = @(x) strjoin(compose('%g',x),', '); % Two values mean one per motor.
+% Settings shown in the parameter table.
+g = @(x) strjoin(compose('%g',x),', ');
 v.DampingRate = g(c.model.dampingRate); v.MotorTau = g(c.model.motorTau);
-v.SampleTime = g(c.Ts); v.RestAngle = g(rad2deg(c.model.restAngle));
+v.SampleTime = g(c.Ts);
 v.Stiffness = f2(c.model.stiffness);
 v.Amplitude = g(rad2deg(c.reference.amplitude)); v.Cycles = g(c.reference.cycles);
 v.PwmBase = g(c.motor.base); v.PwmTrim = g(c.motor.trim); v.PwmLow = g(c.motor.min); v.PwmHigh = g(c.motor.max);
@@ -71,8 +71,5 @@ v.FusionTau = g(c.sensor.fusionTau); v.RateTau = g(c.sensor.rateTau); v.PidRateT
 v.Voltage = g(c.battery.nominal);
 v.Kp = g(c.pid.Kp); v.Ki = g(c.pid.Ki); v.Kd = g(c.pid.Kd);
 v.Q = strjoin(compose('%g',diag(c.lqr.Q)'),','); v.R = g(c.lqr.R);
-gu = mean(c.model.angularGain); umax = c.motor.max-c.motor.min; amax = gu*umax;
-tbb = 2*sqrt(2*c.reference.amplitude/amax);
-v.InputGain = g(gu); v.MaxCommand = g(umax); v.MaxAcceleration = f2(amax);
-v.BangTime = f3(tbb); v.BangLimit = f2(1/(2*(tbb+c.criteria.dwell)));
+v.InputGain = g(mean(c.model.angularGain));
 end

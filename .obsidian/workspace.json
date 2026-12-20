@@ -6,6 +6,7 @@
       {
         "id": "a81c486cc26f2ae6",
         "type": "tabs",
+        "dimension": 57.22222222222222,
         "children": [
           {
             "id": "889cd61cf43b3d7b",
@@ -24,6 +25,7 @@
       {
         "id": "8d2d654da6317ad7",
         "type": "tabs",
+        "dimension": 42.77777777777778,
         "children": [
           {
             "id": "e0d9a017e04f5a60",
@@ -206,17 +208,9 @@
   },
   "active": "889cd61cf43b3d7b",
   "lastOpenFiles": [
-    "Code/results/hardware_commissioning/hardware_performance.png",
-    "Code/results/hardware_commissioning/hardware_battery.png",
-    "Code/results/hardware_commissioning/hardware_actuators.png",
-    "Code/results/hardware_commissioning/hardware_PID_responses.png",
-    "Code/results/hardware_commissioning/hardware_PID_performance.png",
-    "Code/results/hardware_commissioning/hardware_PID_battery.png",
-    "Code/results/hardware_commissioning/hardware_PID_actuators.png",
-    "Code/results/hardware_commissioning",
-    "Report/figures/hardware_commissioning.png",
+    "Rubric/writing_a_control_theory_paper_hespanha.pdf",
+    "Rubric/tek4090-grading-policy-2024.pdf",
     "Code/results/simulation_new/comparison_numbers.tex",
-    "Code/results/simulation_new/comparison_actuators.png",
     "Code/results/simulation_new/comparison_responses.png",
     "Code/results/simulation_new/comparison_performance.png",
     "Code/results/simulation_new/comparison_plots.fig",
@@ -226,6 +220,14 @@
     "Code/results/simulation_new/PID_results.mat",
     "Code/results/simulation_new/PID_summary.csv",
     "Code/results/simulation_new",
-    "Report/bicopter_paper.tex"
+    "Code/shared/simulate_sample.m",
+    "Code/results/hardware_commissioning/hardware_performance.png",
+    "Code/results/hardware_commissioning/hardware_battery.png",
+    "Code/results/hardware_commissioning/hardware_actuators.png",
+    "Code/results/hardware_commissioning/hardware_PID_responses.png",
+    "Code/results/hardware_commissioning/hardware_PID_performance.png",
+    "Code/results/hardware_commissioning/hardware_PID_battery.png",
+    "Code/results/hardware_commissioning/hardware_PID_actuators.png",
+    "Report/figures/hardware_commissioning.png"
   ]
 }
