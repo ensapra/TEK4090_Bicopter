@@ -1,8 +1,9 @@
-function result = run_case(c,method,hardware)
+function result = run_case(c,method,hardware,shortRun)
+if nargin < 4, shortRun = false; end
 c.sim.method = method;
 c.sim.frequency = c.reference.frequencies(1);
 if hardware
-    result = run_hardware(hardware_config(c),method);
+    result = run_hardware(hardware_config(c),method,shortRun);
 else
     result = run_simulation(c,method);
 end
@@ -20,10 +21,24 @@ end
 result = save_simulation(trials,c,bank,char(c.methods(method)));
 end
 
-function result = run_hardware(c,method)
+function result = run_hardware(c,method,shortRun)
 bank = design_controllers(c);
 label = ['hardware_' char(c.methods(method))];
 if ~isfolder(c.output), mkdir(c.output); end
+if shortRun
+    % Send a finite duration to the board itself, independent of host timing.
+    f = c.reference.sweepFrequencies(1);
+    duration = 1/f;
+    fprintf('Single cycle: reverse at %.1f s, stop at %.1f s.\n',duration/2,duration);
+    label = [label '_short'];
+    folder = hardware_folder(c,label);
+    trial = hardware_session(c,method,f,1,duration);
+    result = case_results({trial},c,bank,'hardware',label,folder);
+    if trial.terminalStatus < 0 || ~trial.metrics.completed
+        report_stop(trial,c);
+    end
+    return
+end
 checkpoint = fullfile(c.output,['checkpoint_' label '.mat']);
 completed = {};
 for rep = 1:c.reference.repeats
