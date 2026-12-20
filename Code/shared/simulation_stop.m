@@ -1,7 +1,5 @@
 function [status,reason] = simulation_stop(status,angle,started,limit,c)
-%SIMULATION_STOP Add the true-angle and wall-clock limits to a step status.
-% target_step stops on its estimated angle, but that estimate folds at
-% +/-90 degrees and can miss a rotating arm. This check uses the plant angle.
+% Stop on the true angle or timeout. The estimated angle folds at +/-90 degrees.
 reason = "";
 if status == -2
     reason = sprintf("estimated arm angle reached the +/-%.1f deg limit (c.safety.angle), true angle %.1f deg",rad2deg(c.safety.angle),rad2deg(angle));

@@ -18,5 +18,6 @@ c.lqr.R = 0.01;
 c.hardware.ip = '192.168.0.28';
 c.motor.base = 80;
 c.motor.max = 160;
-c.safety.angle = deg2rad(180);
+c.safety.angle = deg2rad(180); % Simulation limit.
+c.hardware.angleLimit = deg2rad(15); % Commissioning limit for the estimated angle.
 end

@@ -1,19 +1,12 @@
 function c = bicopter_defaults()
-% Fixed rig, sensor and implementation values. Change only when the setup changes.
+% Default rig and sensor values.
 c.Ts = 0.01;
 c.criteria.tolerance = deg2rad(1);
 c.criteria.dwell = 0.2;
 
 
-% Linear version of the original Simscape model, from original_parameters().
-% Sources and ranges are listed in README.md.
-c.model.inertia = 1.03e-4; % kg m^2 about the pivot
-c.model.arm = 0.02; % m, thrust torque arm used by the original model
-c.model.thrustPerPWM = [4.73e-4 4.98e-4]; % N per PWM count of each motor
-c.model.damping = 5.73e-5; % N m s/rad
-c.model.motorTau = [3.80 1.45]; % s, one lag per motor
-c.model.gravity = 3.64e-3; % N m/rad
-c.model.restAngle = deg2rad(4.47); % Balance angle at base PWM
+c.original.motorFullScale = 5; % Assumed full scale around the Simscape 2.5 V midpoint.
+c.model = reference_plant("virtual",c.original.motorFullScale);
 c.motor.min = 0;
 c.motor.trim = 0;
 c.safety.watchdog = 0.75;
@@ -27,8 +20,6 @@ c.battery.offset = 0;
 
 c.seed = 4090;
 c.methods = ["PID","LQR"];
-c.model.identified = false;
-c.model.source = "Estimated from the original CAD and Simscape model; not identified on our rig";
 c.reference.warmupCycles = 1;
 c.criteria.requiredTransitionFraction = 0.9;
 c.criteria.maxSaturationFraction = 0.25;

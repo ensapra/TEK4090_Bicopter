@@ -1,7 +1,10 @@
 function [bank,p,A,B,C,D,aw] = design_controllers(c)
 persistent cachedKey cachedBank
 key = jsonencode({c.Ts,c.model,c.pid,c.lqr,c.antiwindup});
-if ~isequal(key,cachedKey), cachedBank = {design_pid(c),design_lqr(c)}; cachedKey = key; end
+if ~isequal(key,cachedKey)
+    cachedBank = {design_pid(c),design_lqr(c)};
+    cachedKey = key;
+end
 bank = cachedBank;
 if nargout > 1, [p,A,B,C,D,aw] = pack_target(c,bank); end
 end
@@ -30,7 +33,7 @@ d.info = struct('K',K,'poles',poles);
 end
 
 function [A,B] = design_plant(c)
-% States are angle error, negative rate and integral error. Motor lag is left out.
+% LQR design states: angle error, negative rate, integral error.
 model = c.model;
 model.motorTau = [];
 [a,b] = plant_model(model,c.Ts);
@@ -40,7 +43,17 @@ end
 
 
 function [p,A,B,C,D,aw] = pack_target(c,bank)
-p = struct('Ts',c.Ts,'base',c.motor.base,'min',c.motor.min,'max',c.motor.max,'trim',c.motor.trim,'angle',c.safety.angle,'watchdog',c.safety.watchdog,'accelAxis',c.sensor.accelAxis,'gyroAxis',c.sensor.gyroAxis,'accelSign',c.sensor.accelSign,'gyroSign',c.sensor.gyroSign,'angleOffset',c.sensor.angleOffset,'fusionTau',c.sensor.fusionTau,'rateTau',c.sensor.rateTau,'calibrationTime',c.sensor.calibrationTime,'stationaryRate',c.sensor.stationaryRate,'adcReference',c.battery.adcReference,'adcCounts',c.battery.adcCounts,'dividerRatio',c.battery.dividerRatio,'voltageOffset',c.battery.offset,'holdTime',c.identification.hold,'excitation',c.identification.amplitude);
+sensor = c.sensor;
+battery = c.battery;
+p = struct('Ts',c.Ts,'base',c.motor.base,'min',c.motor.min,'max',c.motor.max, ...
+    'trim',c.motor.trim,'angle',c.safety.angle,'watchdog',c.safety.watchdog, ...
+    'accelAxis',sensor.accelAxis,'gyroAxis',sensor.gyroAxis, ...
+    'accelSign',sensor.accelSign,'gyroSign',sensor.gyroSign,'angleOffset',sensor.angleOffset, ...
+    'fusionTau',sensor.fusionTau,'rateTau',sensor.rateTau, ...
+    'calibrationTime',sensor.calibrationTime,'stationaryRate',sensor.stationaryRate, ...
+    'adcReference',battery.adcReference,'adcCounts',battery.adcCounts, ...
+    'dividerRatio',battery.dividerRatio,'voltageOffset',battery.offset, ...
+    'holdTime',c.identification.hold,'excitation',c.identification.amplitude);
 p.min = round(max(0,min(255,p.min)));
 p.max = round(max(p.min,min(255,p.max)));
 nControllers = numel(bank);
@@ -57,7 +70,7 @@ for j = 1:nControllers
     D(:,:,j) = bank{j}.D;
     aw(1:n,j) = bank{j}.aw;
 end
-% Hash the settings to a 24-bit signature for single-precision telemetry.
+% 24 bits fit exactly in the telemetry value.
 bytes = unicode2native(jsonencode({p,A,B,C,D,aw}),'UTF-8');
 signature = uint32(2166136261);
 for k = 1:numel(bytes)

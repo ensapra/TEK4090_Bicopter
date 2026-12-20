@@ -1,9 +1,5 @@
 function [model, workDir] = open_original_model(c, method, showDiagram)
-%OPEN_ORIGINAL_MODEL Open the supplied Simscape bicopter model.
-%   OPEN_ORIGINAL_MODEL() opens the original tutorial model unchanged.
-%   OPEN_ORIGINAL_MODEL(C,METHOD,SHOWDIAGRAM) creates a temporary working
-%   copy with the project sweep adapter overlaid in memory/on disk under tempdir.
-%   The archived source model and its generated data file are never edited.
+% Open the tutorial diagram, or make a temporary copy for a project sweep.
 
 sourceDir = fullfile(fileparts(fileparts(fileparts(mfilename('fullpath')))), ...
     'Experiments','Bicopter_Virtual_Experiments');
@@ -33,7 +29,6 @@ end
 if nargin < 2 || isempty(method), method = 'PID'; end
 if nargin < 3 || isempty(showDiagram), showDiagram = true; end
 
-% Name missing products before Simulink reports a list of broken links.
 needed = {'fl_lib','Simscape';'sm_lib','Simscape Multibody';'ee_lib','Simscape Electrical';'sdl_lib','Simscape Driveline'};
 missing = needed(cellfun(@(lib) exist(lib,'file') ~= 4,needed(:,1)),2);
 if ~isempty(missing)
@@ -41,8 +36,7 @@ if ~isempty(missing)
         'The original model cannot run. Install: %s.',strjoin(missing,', '));
 end
 
-% Use a fresh model name and an isolated copy so an already-open original
-% session cannot be changed by this project overlay.
+% Give the sweep its own model so it can run alongside the original.
 [~,tempBase] = fileparts(tempname);
 model = matlab.lang.makeValidName(['BicopterOriginal_' tempBase]);
 model = model(1:min(numel(model),namelengthmax));
@@ -52,8 +46,7 @@ workModel = fullfile(workDir,[model '.slx']);
 copyfile(sourceModel,workModel,'f');
 addpath(sourceDir);
 addpath(fileparts(mfilename('fullpath')));
-% The tutorial startup callback generates its own test input with idinput and
-% names a data file on the author's computer. Neither is used by this sweep.
+% The tutorial callback expects idinput and a local file from the author.
 old = warning;
 restore = onCleanup(@() warning(old));
 for id = {'Simulink:Engine:CallbackEvalErr','MATLAB:UndefinedFunction', ...
@@ -63,12 +56,11 @@ end
 load_system(workModel);
 clear restore
 
-% The imported model expects its generated smiData initializer. Run it from
-% the source asset folder, then retain the original model's callbacks.
+% Load the assembly data from the tutorial folder.
 run(fullfile(sourceDir,'BiCopter_Model_DataFile.m'));
 mw = get_param(model,'ModelWorkspace');
 mw.DataSource = 'Model File';
-% Remove only the workspace stimulus block; all physical blocks/layout remain.
+% Replace the tutorial input with the sweep adapter.
 stim = [model '/From Workspace'];
 adapter = [model '/Project Sweep Adapter'];
 stimPosition = get_param(stim,'Position');
@@ -96,13 +88,11 @@ end
 cfg = struct('c',c,'method',method);
 assignin(mw,'projectConfig',cfg);
 assignin(mw,'smiData',smiData);
-% The adapter drives mode 3. Keep the tutorial controllers visible in the
-% copied diagram, but do not compile their unused controller branches.
+% Keep the tutorial controllers visible and disable their unused branches.
 set_param([model '/SS Controller'],'Commented','on');
 set_param([model '/SS Controller1'],'Commented','on');
 assignin(mw,'ref',[0 0; 1 0]);
 
-% Locate the two Multiport Switches by name and feed their fourth ports.
 add_block('simulink/User-Defined Functions/Level-2 MATLAB S-Function',adapter, ...
     'FunctionName','original_sweep_block','Parameters','projectConfig', ...
     'Position',stimPosition);
@@ -114,8 +104,7 @@ stop = [model '/Project Sweep Stop'];
 add_block('simulink/Sinks/Stop Simulation',stop,'Position',[280 425 340 455]);
 add_line(model,'Project Sweep Adapter/3','Project Sweep Stop/1','autorouting','on');
 
-% The tutorial step is 0.1 s, longer than the controller sample. Simply using
-% 0.01 s lets the 1 ms Simscape input filters diverge, so use a stiff solver.
+% A stiff solver resolves the 1 ms input filters between controller samples.
 set_param(model,'SolverType','Variable-step','Solver','ode23t', ...
     'RelTol','1e-6','MaxStep',num2str(c.Ts,17));
 

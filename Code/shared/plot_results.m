@@ -1,25 +1,43 @@
 function figs = plot_results(input,folder)
 % Simulation images go next to the results file; hardware images go to Report/figures.
 if ischar(input) || isstring(input)
-    loaded = load(input,'result'); r = loaded.result; folder = fileparts(char(input));
+    loaded = load(input,'result');
+    r = loaded.result;
+    folder = fileparts(char(input));
 else
     r = input;
 end
+methods = r.config.methods(ismember(r.config.methods,unique(r.summary.Method)));
+isHardware = strcmpi(r.kind,'hardware');
+
+figs(1) = plot_performance(r,methods);
+[figs(2),trace] = plot_responses(r,methods);
+figureNames = {'performance','responses'};
+if isHardware
+    figs(end+1) = plot_battery(r.summary,methods);
+    figureNames{end+1} = 'battery';
+end
+figs(end+1) = plot_actuators(trace,r.config.motor,isHardware);
+figureNames{end+1} = 'actuators';
+export_figures(figs,figureNames,folder,r.label,methods,isHardware);
+end
+
+function fig = plot_performance(r,methods)
 s = r.summary;
-methods = r.config.methods(ismember(r.config.methods,unique(s.Method)));
-figs(1) = figure('Name','Controller comparison');
-tiledlayout(2,2);
+fig = figure('Name','Controller comparison');
+tiledlayout(fig,2,2);
 fields = {'RMSE_deg','SettlingTime','WorstTailError','SettledFraction'};
 labels = {'Angle RMSE (deg)','Settling time (s)','Worst tail |angle error| (deg)','Settled transition fraction'};
 for k = 1:4
     nexttile;
     hold on;
+    isTailError = strcmp(fields{k},'WorstTailError');
     for j = 1:numel(methods)
         ix = s.Method == methods(j) & ~s.Unlimited;
         fs = unique(s.Frequency(ix));
         y = nan(size(fs)); low = y; high = y;
         for m = 1:numel(fs)
-            if strcmp(fields{k},'WorstTailError')
+            if isTailError
                 values = stage_tail_errors(r,methods(j),fs(m));
             else
                 values = s.(fields{k})(ix & s.Frequency == fs(m));
@@ -38,7 +56,7 @@ for k = 1:4
             sprintf('Pass threshold %.0f%%',100*r.config.criteria.requiredTransitionFraction), ...
             'LabelHorizontalAlignment','left','HandleVisibility','off');
     end
-    if strcmp(fields{k},'WorstTailError')
+    if isTailError
         tolDeg = rad2deg(r.config.criteria.tolerance);
         yline(tolDeg,'k--',sprintf('Tolerance %.3g deg',tolDeg),'LabelHorizontalAlignment','left','HandleVisibility','off');
         for j=1:numel(methods)
@@ -52,18 +70,19 @@ for k = 1:4
                 if isfinite(y), plot(q.frequency,y,'kx','MarkerSize',11,'LineWidth',2,'HandleVisibility','off'); end
             end
         end
-    end
-    if strcmp(fields{k},'WorstTailError')
         legend('Location','southoutside','Orientation','horizontal');
     else
         legend('Location','best');
     end
 end
-figs(2) = figure('Name','Example responses');
+end
+
+function [fig,t] = plot_responses(r,methods)
+s = r.summary;
 staged = isfield(r.trials{1},'stage');
-set(figs(2),'Position',[100 100 900 (240+110*staged)*numel(methods)]);
-if staged, tiledlayout(2*numel(methods),2,'TileSpacing','compact','Padding','compact'); else, tiledlayout(numel(methods),1); end
+fig = figure('Name','Example responses','Position',[100 100 900 (240+110*staged)*numel(methods)]);
 if staged
+    tiledlayout(fig,2*numel(methods),2,'TileSpacing','compact','Padding','compact');
     for j = 1:numel(methods)
         nexttile(4*j-3,[1 2]);
         ix = find(s.Method == methods(j) & ~s.Unlimited);
@@ -96,6 +115,7 @@ if staged
         t=last.data;
     end
 else
+    tiledlayout(fig,numel(methods),1);
     f = r.screen.Frequency(max(1,ceil(height(r.screen)/2)));
     for j = 1:numel(methods)
         ix = find(s.Method == methods(j) & s.Frequency == f & ~s.Unlimited,1);
@@ -104,36 +124,37 @@ else
         ylabel('Angle (deg)'); title(sprintf('%s, %.3f cycle Hz',methods(j),f)); grid on; legend('Reference','Measured');
     end
 end
-if strcmpi(char(r.kind),'hardware')
-    batteryFig = figure('Name','Battery and test order');
-    figs(end+1) = batteryFig;
-    tiledlayout(batteryFig,2,1);
-    nexttile;
-    plot(s.VoltageMean,'o-');
-    ylabel('Mean battery voltage (V)');
-    grid on;
-    nexttile;
-    hold on;
-    for j = 1:numel(methods)
-        ix = s.Method == methods(j) & ~s.Unlimited;
-        scatter(s.VoltageMean(ix),s.RMSE_deg(ix),35,'filled','DisplayName',methods(j));
-    end
-    xlabel('Mean voltage (V)');
-    ylabel('Angle RMSE (deg)');
-    legend('Location','best');
-    grid on;
 end
-actuatorFig = figure('Name','Actuators and sensors');
-figs(end+1) = actuatorFig;
-tiledlayout(2,2);
+
+function fig = plot_battery(s,methods)
+fig = figure('Name','Battery and test order');
+tiledlayout(fig,2,1);
+nexttile;
+plot(s.VoltageMean,'o-');
+ylabel('Mean battery voltage (V)');
+grid on;
+nexttile;
+hold on;
+for j = 1:numel(methods)
+    ix = s.Method == methods(j) & ~s.Unlimited;
+    scatter(s.VoltageMean(ix),s.RMSE_deg(ix),35,'filled','DisplayName',methods(j));
+end
+xlabel('Mean voltage (V)');
+ylabel('Angle RMSE (deg)');
+legend('Location','best');
+grid on;
+end
+
+function fig = plot_actuators(t,motor,isHardware)
+fig = figure('Name','Actuators and sensors');
+tiledlayout(fig,2,2);
 nexttile;
 plot(t.TrialTime,t.RawControl,t.TrialTime,t.AppliedControl);
 ylabel('Differential PWM'); xlabel('Time (s)'); legend('Requested','Applied'); grid on;
 nexttile;
 plot(t.TrialTime,t.PWM_R,t.TrialTime,t.PWM_L);
-yline(r.config.motor.min,'--'); yline(r.config.motor.max,'--');
+yline(motor.min,'--'); yline(motor.max,'--');
 ylabel('Motor PWM'); xlabel('Time (s)'); legend('Right','Left'); grid on;
-isHardware = strcmpi(char(r.kind),'hardware');
 if isHardware, nexttile; else, nexttile([1 2]); end
 plot(t.TrialTime,rad2deg(t.GyroRate));
 ylabel('Gyroscope rate (deg/s)'); xlabel('Time (s)'); grid on;
@@ -144,15 +165,15 @@ if isHardware
     yyaxis right; plot(t.TrialTime,100*t.SOC); ylabel('Approximate SOC (%)');
     xlabel('Time (s)'); grid on;
 end
-figureNames = {'performance','responses'};
-if isHardware, figureNames{end+1} = 'battery'; end
-figureNames{end+1} = 'actuators';
+end
+
+function export_figures(figs,figureNames,folder,label,methods,isHardware)
 if isHardware
     savefig(figs,fullfile(folder,'plots.fig'));
     folder = fullfile(fileparts(fileparts(fileparts(mfilename('fullpath')))),'Report','figures');
     if numel(methods) == 1, label = ['hardware_' char(methods(1))]; else, label = 'hardware_comparison'; end
 else
-    label = char(r.label);
+    label = char(label);
     savefig(figs,fullfile(folder,[label '_plots.fig']));
 end
 for k = 1:numel(figs)
@@ -161,6 +182,7 @@ for k = 1:numel(figs)
     if isHardware, copyfile(file,fullfile(folder,['hardware_' figureNames{k} '.png']),'f'); end
 end
 end
+
 function plot_transitions(q,c)
 % Overlay the evaluated transitions as signed error past the new target.
 t=q.data; tr=q.metrics.transitions; hp=1/(2*q.frequency); tol=rad2deg(c.criteria.tolerance); hold on;

@@ -20,11 +20,13 @@
 \needsim{gain_study.png}{simulate_gain_study}
 \input{\simdir comparison_numbers}
 \input{\simdir gain_study_numbers}
+\ifdefined\simDampingRate\else
+  \errmessage{Simulation results predate the Live Script model. Run simulate_pid, simulate_lqr and simulate_gain_study in MATLAB, then recompile}\stop
+\fi
 \ifx\simSettings\gainSettings\else
   \errmessage{The comparison and the gain study used different settings. Run simulate_pid, simulate_lqr and simulate_gain_study in MATLAB, then recompile}\stop
 \fi
 \usepackage[hidelinks]{hyperref}
-
 
 \title{Switching Performance of PID and LQR Control for a Bi-Copter}
 \author{\IEEEauthorblockN{Pau Solsona Boada and Mina Tallulah Birkeland}}
@@ -43,7 +45,7 @@
 \maketitle
 
 \begin{abstract}
-We compare PID and integral LQR control on a bi-copter that switches between two angles, and ask whether the difference comes from the control law or from its gains. Both controllers use the same simulated plant, target, sampling interval, and PWM limits. With its original gains, PID passes at \simPidLastPass~Hz and first fails at \simPidFirstFail~Hz. LQR passes at \simLqrLastPass~Hz and first fails at \simLqrFirstFail~Hz, and neither clips. We then give PID the LQR gains. The two laws become the same except for an extra rate filter in PID, and over five noise seeds PID first fails at \gainEqualFirstFail~Hz and LQR at \gainLqrFirstFail~Hz. The slowest closed-loop poles explain the limits. The advantage of LQR in this model is therefore the gains it selects.
+How fast can a bi-copter switch between two angles and still settle at each one? We test PID and integral LQR on the same simulated plant, with the same targets, sample time, and PWM limits. The baseline PID passes at \simPidLastPass~Hz and first fails at \simPidFirstFail~Hz. LQR passes at \simLqrLastPass~Hz and first fails at \simLqrFirstFail~Hz. Both stay within the PWM limits. When we give PID the gains selected by LQR, their first failing frequencies match across all five noise seeds on the nominal model. We use the closed-loop poles and settling times to explain the difference between the baseline and the LQR gains.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -51,99 +53,80 @@ Bi-copter, PID control, LQR, reference tracking, actuator saturation.
 \end{IEEEkeywords}
 
 \section{Introduction}
-The bi-copter is an arm that rotates about a fixed pivot. The two propellers apply torque in opposite directions. When the target switches faster, the arm has less time to reach the next angle and stay there. We ask how quickly PID and integral LQR can switch between the same two angles, and what sets the limit. It could be PWM clipping, the structure of the control law, or the gains.
+The bi-copter has two propellers on an arm that rotates about a fixed pivot. The propellers apply torque in opposite directions. As we switch the target faster, the arm has less time to reach each angle and settle there.
 
-Enikov's bi-copter laboratory provides the platform and an identification workflow~\cite{enikov}. BicopShield uses a related twin-rotor platform to teach modelling and feedback~\cite{bicopshield}. We study repeated switching between two targets on a model of this rig. Feedback and sampled-data design provide the starting point for the controllers~\cite{astrom,sampled}.
+We use Enikov's bi-copter platform and simulation reference~\cite{enikov}. BicopShield uses a related twin-rotor setup to teach modelling and feedback~\cite{bicopshield}. Our controllers use standard feedback and sampled-data design~\cite{astrom,sampled}.
 
-In simulation, we increase the frequency until a stage fails the settling rule. A second simulation relaxes the PWM limits to test whether clipping causes the failure. We report the last passing frequency and first failing frequency, since the test uses a finite grid.
-
-Our contribution is to separate these three causes. A paired run with relaxed PWM limits tests clipping. A PID controller with the LQR gains tests the structure of the law. The closed-loop poles then connect the gains to the settling time and to the highest switching frequency. We repeat the test over five noise seeds and four plants.
-
-Section~\ref{sec:prelim} describes the plant, the angle estimate, and the two controllers. Section~\ref{sec:protocol} defines the switching test. Section~\ref{sec:results} gives the sweep, the equal-gain test, the pole analysis, and a hardware commissioning run. Section~\ref{sec:numerical} gives the parameters, the response plots, and an actuator estimate.
+We increase the switching frequency until a stage fails. The last pass and first failure bracket the limit on the tested grid. To see what sets that limit, we repeat the sweep with relaxed PWM limits, then give PID the gains selected by LQR. We use the closed-loop poles to link the gains to settling time. The gain study covers five noise seeds and two reference plants.
 
 \section{Mathematical Preliminaries}
 \label{sec:prelim}
 \subsection{Plant model and actuator allocation}
-Let $\theta$ be the arm angle relative to the horizontal equilibrium, and let $\omega=\dot{\theta}$. The approximate rotational dynamics are
+We use two states to design the controller: arm angle $\theta$ and angular rate $\omega=\dot{\theta}$. The control input $u$ is the difference in PWM counts between the motors. From the example's virtual ARX model, we retain the damping rate $d$, restoring stiffness $k$, and angular gain $g_u$:
 \begin{equation}
-I\dot{\omega}=L(F_R-F_L)-b\omega+\tau_d,
-\label{eq:mechanics}
-\end{equation}
-where $I$ is the moment of inertia, $L$ is the distance from the pivot to a rotor, $b$ is viscous damping, and $\tau_d$ is an external disturbance torque. The model assumes that the centre of mass is close to the pivot and that gravitational imbalance, bearing backlash, and nonlinear friction are small within the operating range.
-
-Around a fixed motor operating point, differential thrust is approximated by $F_R-F_L\simeq k_{\mathrm{PWM}}u$. With
-\begin{equation}
-x=\begin{bmatrix}\theta&\omega\end{bmatrix}^{T},\quad
-g_u=\frac{Lk_{\mathrm{PWM}}}{I},\quad d=\frac{b}{I},
-\end{equation}
-the nominal two-state model becomes
-\begin{equation}
-\dot{x}=\underbrace{\begin{bmatrix}0&1\\0&-d\end{bmatrix}}_{A_c}x+
-\underbrace{\begin{bmatrix}0\\g_u\end{bmatrix}}_{B_c}u.
+\dot{x}=\underbrace{\begin{bmatrix}0&1\\-k&-d\end{bmatrix}}_{A_c}x+
+\underbrace{\begin{bmatrix}0\\g_u\end{bmatrix}}_{B_c}u,
+\quad x=\begin{bmatrix}\theta&\omega\end{bmatrix}^{T}.
 \label{eq:plant}
 \end{equation}
-The input is a differential PWM command, not a measured torque.
 
-For a requested command $u_{\mathrm{raw}}$, the ideal motor allocation is
+Start both motors at a base PWM $m_0$, with a trim $m_{\mathrm{trim}}$ in opposite directions. Add half the controller command on one side and subtract it on the other:
 \begin{align}
 m_R^*&=m_0+m_{\mathrm{trim}}+u_{\mathrm{raw}}/2,\\
 m_L^*&=m_0-m_{\mathrm{trim}}-u_{\mathrm{raw}}/2.
 \end{align}
-The implemented commands are quantised to integer PWM counts and clipped to $[m_{\min},m_{\max}]$. The logged applied differential command is
+We round the two commands to integer counts and clip them to $[m_{\min},m_{\max}]$. The log records the actual difference after removing the trim:
 \begin{equation}
 u_{\mathrm{act}}=m_R-m_L-2m_{\mathrm{trim}}.
 \label{eq:applied}
 \end{equation}
-Quantisation can shift the common motor level by a fraction of one count. Both controllers use the same allocation and limits.
+Rounding can shift the mean of the two motor commands by a fraction of a count. Both controllers use the same PWM limits and allocation.
 
 \subsection{Angle and angular-rate estimation}
-The estimator combines gyro and accelerometer measurements. Mahony et al.\ use complementary sensing for full attitude~\cite{mahony}; this rig only needs the angle about its fixed pivot.
-The accelerometer supplies a low-frequency angle reference. For a selected axis and mounting sign $s_a$, the estimate is
+We need the angle about one pivot. A complementary filter combines two measurements of its motion~\cite{mahony}. The accelerometer gives a slow angle reference from the component of gravity on the chosen axis:
 \begin{equation}
 \theta_{a,k}=\arcsin\!\left(\sat_{[-1,1]}\!\left(\frac{s_a a_{i,k}}{g_0}\right)\right)-\theta_0,
 \end{equation}
-where $g_0=9.807\ \mathrm{m/s^2}$ and $\theta_0$ is the mounting offset. This relation assumes that the measured component is mainly due to gravity. Motor vibration and translational acceleration violate that assumption.
+Here $s_a$ sets the sign of the axis, $g_0=9.807\ \mathrm{m/s^2}$, and $\theta_0$ is the mounting offset. Vibration and translational acceleration affect this estimate because the formula assumes the measured acceleration comes mainly from gravity.
 
-The gyro supplies angular rate directly. A bias $\hat b_\omega$ is estimated while the arm is stationary, after which a complementary filter gives
+The gyro measures angular rate directly. We estimate its bias $\hat b_\omega$ while the arm is still. Each sample advances the angle with the gyro, then pulls the estimate towards the accelerometer angle:
 \begin{align}
 \widetilde{\omega}_k&=s_\omega\omega_{g,k}-\hat b_\omega,\\
 \hat\theta_k&=\alpha(\hat\theta_{k-1}+T_s\widetilde{\omega}_k)
 +(1-\alpha)\theta_{a,k},\label{eq:fusion}\\
 \alpha&=\exp(-T_s/\tau_f).
 \end{align}
-A common first-order filter is applied to the gyro feedback to obtain $\hat\omega_k$. Numerical differentiation of the accelerometer angle is avoided. Sensor axes and signs are checked by moving the arm by hand before closed-loop operation.
+We filter the bias-corrected gyro rate once more to get $\hat\omega_k$, the rate used by both controllers. We use the gyro directly for rate feedback. Before closing the loop, moving the arm by hand lets us check the sensor axes and signs.
 
 \subsection{PID control}
-The derivative filter reduces sensitivity to gyro noise. Antiwindup limits integral build-up when the PWM clips~\cite{pidbook,windup}.
-Define the tracking error and integral state by
+The proportional term responds to the current angle error. The integral term accumulates that error and corrects a persistent offset~\cite{pidbook}. Between clipping events, the error and integral state are
 \begin{equation}
 e_k=r_k-\hat\theta_k,\qquad z_{k+1}=z_k+T_s e_k.
 \end{equation}
-The PID controller uses derivative feedback on the measured rate:
+The derivative term uses the measured rate:
 \begin{equation}
 u_{\mathrm{raw},k}=K_p e_k+K_i z_k-K_d\omega_{D,k},
 \label{eq:pid}
 \end{equation}
-where $\omega_D$ is an additional low-pass filtered gyro rate. This avoids a derivative kick caused by differentiating the square-wave reference. The gains determine the trade-off between speed, damping, and steady-state error; they do not by themselves account for actuator constraints.
+Here $\omega_D$ is the gyro rate after an extra low-pass filter. The extra filter reduces noise. Taking the derivative from the measured rate avoids a kick when the square-wave target changes.
 
-When clipping occurs, the integral state receives a back-calculation correction proportional to $u_{\mathrm{act}}-u_{\mathrm{raw}}$. The correction is disabled when $K_i=0$, allowing PD experiments. PWM rounding alone does not activate this correction away from the limits.
+If the PWM clips, the command we can apply differs from the command the controller asks for. We feed $u_{\mathrm{act}}-u_{\mathrm{raw}}$ back into the integrator to limit windup~\cite{windup}. With $K_i=0$, the controller runs as PD. Ordinary rounding away from the limits leaves the integral update as written above.
 
 \subsection{Integral LQR}
-LQR chooses a state feedback gain for a model and a quadratic cost~\cite{kalman,anderson}. We include the integral of tracking error in the state to reduce persistent offsets.
-For a reference that is constant between switches, define
+We add the integral of the tracking error to the state so LQR can correct a persistent offset. Between switches, the target $r$ is constant. The augmented state is
 \begin{equation}
 \xi=\begin{bmatrix}e&v&z\end{bmatrix}^{T},\qquad v=-\omega.
 \end{equation}
-Then $\dot e=v$ and $\dot v=-dv-g_u u$. Let $A_e,B_e$ be the exact zero-order-hold discretisation of these two equations. The integral state uses the same forward update as the implementation, giving
+Then $\dot e=v$ and $\dot v=-ke-dv-g_u u+kr$. The target contributes a constant offset $kr$. We discretise the state and input terms with a zero-order hold to get $A_e,B_e$, and add the same forward integral update used by PID. The nominal regulation model is
 \begin{equation}
 \xi_{k+1}=\mathcal A\xi_k+\mathcal B u_k,\;\;
 \mathcal A=\begin{bmatrix}A_e&0_{2\times1}\\ \begin{matrix}T_s&0\end{matrix}&1\end{bmatrix}\!,\;\;
 \mathcal B=\begin{bmatrix}B_e\\0\end{bmatrix}.
 \label{eq:augmented}
 \end{equation}
-At a reference switch, the first state additionally changes by the reference increment. No controller is given advance knowledge of the next switch.
+When the target switches, $e$ changes by the same amount as $r$. Both controllers see the new reference at that sample.
 
-LQR minimises the nominal regulation cost
+LQR chooses the feedback gain by minimising a quadratic cost on the state and input~\cite{kalman,anderson}:
 \begin{equation}
 J=\sum_{k=0}^{\infty}\left(\xi_k^{T}Q\xi_k+u_k^{T}Ru_k\right),
 \end{equation}
@@ -158,11 +141,11 @@ and the feedback law is
 u_{\mathrm{raw},k}=-K\hat\xi_k,\qquad
 K=(R+\mathcal B^{T}P\mathcal B)^{-1}\mathcal B^{T}P\mathcal A.
 \end{equation}
-Here $\hat\xi=[r-\hat\theta,-\hat\omega,z]^T$. The integral state reduces constant positioning errors. The quadratic optimum applies to the unconstrained nominal model; clipping and antiwindup alter that ideal optimisation problem.
+In the controller, $\hat\xi=[r-\hat\theta,-\hat\omega,z]^T$. The optimisation assumes an unconstrained input. The implemented loop applies PWM limits and corrects integral windup after computing the command.
 
 \subsection{Relation between the two laws}
 \label{sec:relation}
-Both controllers use the same angle estimate, gyro rate, and integral update. Write $K=[k_1\ k_2\ k_3]$. Expanding the LQR law gives
+We can see how the two laws relate by writing $K=[k_1\ k_2\ k_3]$ and expanding the LQR command:
 \begin{equation}
 u_{\mathrm{raw},k}=-k_1e_k-k_3z_k+k_2\hat\omega_k,
 \end{equation}
@@ -171,7 +154,7 @@ which is~\eqref{eq:pid} with
 K_p=-k_1,\qquad K_i=-k_3,\qquad K_d=-k_2,
 \label{eq:mapping}
 \end{equation}
-if $\omega_D$ is replaced by $\hat\omega$. Angles are in radians, so $K_p$ has units of counts/rad. The back-calculation term also has the same form. The only remaining difference is the extra PID rate filter. Without it, PID with the gains in~\eqref{eq:mapping} and integral LQR are the same controller. Any difference in their results would then be an implementation error. LQR does not use the motor state $a$ in Section~\ref{sec:numerical}, so it has no information that PID lacks.
+when PID uses $\hat\omega$ in place of $\omega_D$. Both laws use the same state estimates and back-calculation update. Neither uses the simulated motor state $a$ from Section~\ref{sec:numerical}. With the gains in~\eqref{eq:mapping} and the extra PID rate filter removed, both laws give the same command for the same state. With angles in radians, $K_p$ is in counts/rad.
 
 \section{Problem Formulation}
 \label{sec:protocol}
@@ -181,47 +164,47 @@ The arm is commanded between $+\theta_A$ and $-\theta_A$ using
 r(t)=\theta_A(-1)^{\lfloor 2ft\rfloor}.
 \label{eq:reference}
 \end{equation}
-The frequency $f$ denotes complete square-wave cycles per second. A target change occurs every $T_h=1/(2f)$ seconds, so the transition rate is $2f$. Confusing these two quantities would produce a factor-of-two error in the reported switching frequency.
+We count $f$ in full cycles per second. Each cycle has two target changes, so the transition rate is $2f$ and the time between changes is $T_h=1/(2f)$.
 
 The targets are $\pm\simAmplitude^{\circ}$. The nominal simulation uses the grid
 \begin{equation}
 \mathcal F=\{\simGridStart+\simGridStep k:k=0,\ldots,\simGridLast\}\ \mathrm{Hz}.
 \end{equation}
-Each stage runs for five complete cycles. If it passes, the next frequency starts within the same simulation, carrying the plant and controller states forward. The sweep stops at the first stage that fails. The nominal simulation uses the default estimated-angle limit of $180^{\circ}$. An early hardware commissioning attempt used $15^{\circ}$.
+We run each frequency for \simCycles{} full cycles. If it passes, we increase the frequency and carry the plant and controller states forward. The sweep ends at the first failure. The nominal simulation uses a $180^{\circ}$ angle limit. The current hardware commissioning limit is $15^{\circ}$ on the estimated angle.
 
 \subsection{Settling and performance measures}
-A transition is successful if the estimated angle enters the band
+A transition settles when the estimated angle stays within
 \begin{equation}
 |r(t)-\hat\theta(t)|\leq\varepsilon,\qquad \varepsilon=1^{\circ},
 \end{equation}
-and remains there until the next switch for at least $T_d=0.2$~s. Leaving the band again before the switch invalidates the earlier entry time. Missing samples or an incomplete half-period cannot be counted as a successful transition.
+for at least $T_d=0.2$~s before the next switch. We measure the settling time from the switch to the last entry into the band. If the angle leaves again, the dwell starts over. Missing samples or an incomplete half-period can invalidate a transition.
 
-Let $S_i\in\{0,1\}$ indicate success for transition $i$. The settled fraction is $p_s=N_t^{-1}\sum_i S_i$. A complete trial passes if $p_s\geq0.9$ and its timing and data continuity are acceptable. The first cycle at each frequency is discarded, leaving eight evaluated transitions. The 90\% rule therefore requires all eight to settle. Settling time is measured from a switch to the last entry into the tolerance band, and its reported mean includes successful transitions only.
+We discard the first cycle at each frequency. Let $S_i\in\{0,1\}$ indicate whether transition $i$ settles. The settled fraction is $p_s=N_t^{-1}\sum_i S_i$. A complete trial passes when $p_s\geq0.9$ and the sample timing and continuity meet the test criteria. With eight evaluated transitions, all eight must settle. The mean settling time includes only the transitions that settle.
 
-The remaining measures are tracking RMSE,
+We also record tracking RMSE over the evaluated part of the trial:
 \begin{equation}
 e_{\mathrm{RMS}}=\sqrt{\frac{1}{N}\sum_{k=1}^{N}(r_k-\hat\theta_k)^2},
 \end{equation}
-maximum overshoot as a percentage of the full $2\theta_A$ step, mean absolute error during the final $T_d$ of each half-period, and the fraction of samples at an actuator limit. RMSE includes the switching transients; it is not a steady-state error measure.
+This includes the movement between targets. We report the maximum overshoot as a percentage of the full $2\theta_A$ step, the mean absolute error over the last $T_d$ of each half-period, and the fraction of samples with clipping.
 
-For method $j$, a tested maximum frequency is accepted only when every repeat at that frequency and every tested lower frequency passes. An isolated success at a higher frequency is insufficient. If the lowest tested frequency fails, no reliable frequency has been demonstrated on that grid; a software output of zero must not be interpreted as a measured physical bandwidth of zero.
+The last passing frequency is the highest stage for which every repeat passes at that frequency and at all lower tested frequencies. If the lowest stage fails, we report that the grid yielded no passing frequency.
 
-The word efficiency in the project objective refers to useful switching performance under limited control effort. Electrical efficiency cannot be determined from voltage and PWM alone. Measuring electrical energy would additionally require current measurements and evaluation of $\int V(t)I(t)\,dt$.
+We assess how fast the arm can switch within the PWM limits. To measure electrical energy, we would also need current and the integral $\int V(t)I(t)\,dt$.
 
 \subsection{Actuator and battery controls}
-Each simulated case is repeated with relaxed PWM limits while retaining motor lag, the plant, measurements, and angle stop. This diagnostic is never applied to the real motors. A large improvement with relaxed limits indicates that clipping contributes to failure. Similar responses establish only that PWM clipping is not dominant at that operating point; motor dynamics and the chosen tuning still affect performance.
+To check whether the PWM limits cause a failure, we repeat the simulation with relaxed limits. The plant, motor lag, sensor model, and angle stop stay the same. If relaxing the limits improves the result, clipping contributed to the failure. On the bench we keep the normal PWM limits.
 
-Voltage is recorded with the reference, angle, gyro rate, requested and applied commands, motor PWM, timestamps, and run status. On the rig, controller order is rotated across repeated blocks, and blocks start at comparable charge. The hardware protocol uses three repeats per condition. A run with a large voltage change is interpreted separately from a matched-voltage comparison. Loaded-voltage SOC is treated as an approximate indicator rather than a calibrated charge measurement.
+The hardware log contains the target, estimated angle, gyro rate, requested and applied commands, motor PWM, voltage, timestamps, and run status. The bench protocol calls for three repeats per condition, with controller order rotated and comparable starting voltages. We flag runs with large voltage changes before comparing controllers. Voltage under load gives only an approximate indication of charge.
 
 \subsection{Hardware execution}
-The common feedback loop is scheduled on the Arduino Nano 33 IoT at $T_s=0.01$ s. MATLAB selects trials and records data over Wi-Fi; it is outside the sample-by-sample feedback loop. PWM clipping, the angle stop, and the heartbeat watchdog remain active. The watchdog interval is 0.75~s, with host heartbeats sent approximately every 0.1~s. Battery voltage is logged without an automatic voltage cutoff.
+The Arduino Nano 33 IoT runs the feedback loop every $T_s=0.01$~s. MATLAB sends the trial settings, records data, and sends a heartbeat over Wi-Fi about every 0.1~s. The board cuts the command if it misses the heartbeat for 0.75~s or trips the angle stop. PWM limits apply at each sample. The board logs battery voltage without using it as a cutoff.
 
-Board timestamps represent scheduled sample time. Host duration and target overruns are therefore checked before a requested frequency is read as an achieved one. The host and deployed model use matching message formats. These checks concern the validity of an experimental record, rather than evidence that one controller is better than another.
+The board timestamps count scheduled samples. We check the elapsed time at the host and look for missing samples before accepting a switching frequency as achieved. The host also checks the deployed settings before a run.
 
 \section{Results}
 \label{sec:results}
 \subsection{Nominal simulation sweep}
-Both controllers use the nominal plant and a common sensor-noise seed. The supply is fixed at \simVoltage~V. Table~\ref{tab:results} gives the result with the motor limits in place.
+We run both controllers on the nominal model at \simVoltage~V with the same sensor-noise seed. Table~\ref{tab:results} shows where each sweep stops with the PWM limits in place.
 
 \begin{table}[htbp]
 \caption{Nominal switching sweep at \simVoltage~V}
@@ -244,30 +227,32 @@ Clipped samples at failure & \simPidClipped\% & \simLqrClipped\% \\
 \begin{figure*}[!tp]
 \centering
 \includegraphics[width=0.8\textwidth]{\simdir comparison_responses.png}
-\caption{PID and integral LQR sweeps for the nominal model in Table~\ref{tab:results}. The staircase shows the tested frequencies. The lower panels show the angle error past the new target for each transition, with settled transitions in blue and failed ones in red. The dashed lines mark the $1^{\circ}$ band and the dotted line marks the latest entry time.}
+\caption{Nominal PID and integral LQR sweeps. The staircase shows the tested frequencies. The lower panels show error relative to the new target, with settled transitions in blue and failed ones in red. The dashed lines mark the $1^{\circ}$ band and the dotted line marks the settling deadline.}
 \label{fig:responses}
 \end{figure*}
 
 \begin{figure*}[!tp]
 \centering
 \includegraphics[width=0.68\textwidth]{\simdir comparison_performance.png}
-\caption{Tracking performance for the same sweeps. The lower-left panel compares the worst error in the dwell window with the $1^{\circ}$ limit. The crosses mark the first failed stages. A stage can have a short mean settling time if only the fastest transitions settle.}
+\caption{Tracking performance across the nominal sweeps. The lower-left panel shows the worst error during the dwell window. Crosses mark the first failed stages. Mean settling time uses only the transitions that settle.}
 \label{fig:simulation-performance}
 \end{figure*}
 
-At frequency $f$, the arm has $1/(2f)-T_d$ seconds to enter the tolerance band and still leave time for the dwell. At their first failing stages, PID has about \simPidFailDeadline~s and LQR has about \simLqrFailDeadline~s to enter the band. These are deadlines for each transition. At \simPidLastPass~Hz the slowest PID transition takes \simPidSlowest~s against a deadline of \simPidPassDeadline~s. At the next step in frequency, \simPidMissed{} of \simTransitions{} transitions miss the shorter deadline. At \simLqrLastPass~Hz the slowest LQR transition takes \simLqrSlowest~s against \simLqrPassDeadline~s, and \simLqrMissed{} of \simTransitions{} miss the deadline at \simLqrFirstFail~Hz. PID overshoots by \simPidOvershootMin{} to \simPidOvershootMax\% of the step, compared with \simLqrOvershootMin{} to \simLqrOvershootMax\% for LQR. A mean settling time can still appear low at failure because it excludes unsuccessful transitions. The worst dwell error in Fig.~\ref{fig:simulation-performance} shows which tested stage first exceeded the tolerance.
+The arm has $1/(2f)-T_d$ seconds after each switch to enter the tolerance band. At the last passing stage, PID needs up to \simPidSlowest~s with \simPidPassDeadline~s available. At \simPidFirstFail~Hz the deadline falls to \simPidFailDeadline~s, and \simPidMissed{} of \simTransitions{} transitions miss it.
 
-Neither controller clips at any tested stage. The motor commands stay between \simPidPwmMin{} and \simPidPwmMax{} counts for PID and between \simLqrPwmMin{} and \simLqrPwmMax{} counts for LQR, inside the \simPwmLow{} to \simPwmHigh{} range. Figure~\ref{fig:actuators} shows this for the failed LQR stage. The relaxed PWM runs give the same brackets. Under these conditions PWM clipping does not explain the failure. The limit must come from the closed-loop response.
+LQR needs up to \simLqrSlowest~s at its last passing stage, with \simLqrPassDeadline~s available. At \simLqrFirstFail~Hz the deadline falls to \simLqrFailDeadline~s, and \simLqrMissed{} of \simTransitions{} transitions miss it. LQR overshoots by \simLqrOvershootMin{} to \simLqrOvershootMax\% of the step, compared with \simPidOvershootMin{} to \simPidOvershootMax\% for PID. Figure~\ref{fig:simulation-performance} shows where the dwell error first exceeds the tolerance.
+
+The commands stay within the \simPwmLow{} to \simPwmHigh{} PWM range. PID uses \simPidPwmMin{} to \simPidPwmMax{} counts and LQR uses \simLqrPwmMin{} to \simLqrPwmMax{} counts. Figure~\ref{fig:actuators} shows the commands at LQR's first failure. Relaxing the limits gives the same pass/fail brackets, so PWM clipping does not account for these failures.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.62\textwidth]{\simdir comparison_actuators.png}
-\caption{Simulated LQR commands and gyro rate at the first failed stage, \simLqrFirstFail~Hz. The requested and applied commands overlap, and the motor PWM stays away from \simPwmLow{} and \simPwmHigh{} counts. Each command peak follows a target switch.}
+\caption{LQR commands and gyro rate at the first failed stage, \simLqrFirstFail~Hz. The requested and applied commands nearly overlap. Both motor commands stay within the PWM limits.}
 \label{fig:actuators}
 \end{figure*}
 
 \subsection{PID with the LQR gains}
-The original PID gains are a baseline and differ from the gains that LQR selects. The comparison so far therefore mixes the control law with its gains. To separate them, we set $K_p=\gainKp$, $K_i=\gainKi$, and $K_d=\gainKd$ from~\eqref{eq:mapping} and repeat the sweep for five noise seeds. Table~\ref{tab:gains} gives the result.
+To see how much the gains matter, we give PID the LQR gains from~\eqref{eq:mapping}: $K_p=\gainKp$, $K_i=\gainKi$, and $K_d=\gainKd$. We then repeat the sweep over five noise seeds. Table~\ref{tab:gains} compares both sets of gains on the nominal plant.
 
 \begin{table*}[t]
 \caption{Gains, poles and switching limits on the nominal plant}
@@ -286,45 +271,39 @@ Integral LQR & $(\gainKp,\,\gainKi,\,\gainKd)$ & $\gainLqrPole$ & \gainLqrSettli
 \end{tabular}
 \end{table*}
 
-With equal gains, PID and LQR first fail at the same frequency for each of the five seeds. The extra PID filter changes the overshoot slightly but does not move the limit. When we also remove that filter, the two simulations are identical sample for sample. This follows from Section~\ref{sec:relation} and checks the implementation. It is not a second experimental finding.
+PID with the LQR gains reaches the same pass/fail bracket as LQR for all five seeds on the nominal plant. When we also remove PID's extra rate filter, the simulated angle and requested PWM traces match sample for sample, as the relation in Section~\ref{sec:relation} predicts.
 
-LQR is therefore not a better controller for this plant than a PID with the same gains. It is a systematic way to choose the three gains together from a model and a cost. The weights $Q$ and $R$ are still a design choice, and other weights would give another limit.
+LQR provides a way to choose the three gains together. The choice of $Q$ and $R$ still sets the trade-off.
 
 \subsection{Closed-loop poles and the switching deadline}
 \label{sec:poles}
-The slowest closed-loop pole tells us how long the last part of the error takes to decay. We form the linear sampled loop with the arm, the motor lag, both sensor filters, and the controller. Each discrete pole $p$ is converted with $s=\ln(p)/T_s$. Sampling and the input hold are included. The model has no further computation delay.
+The slowest poles shape the tail of the response. We form a linear model of the sampled loop with the arm, motor lag, both sensor filters, and controller. We express each discrete pole $p$ in inverse seconds using $s=\ln(p)/T_s$. The model includes sampling and the input hold.
 
-The original PID gains give a slow complex pair with damping ratio \gainPidDampingRatio{} and a period of \gainPidPeriod~s. The arm passes the target, swings back below it, and stays inside the band only after \gainPidSettling~s. The LQR gains give a slowest pole that is real. The arm overshoots once and the remaining error decays with a time constant of \gainLqrTimeConstant~s. Figure~\ref{fig:gain-study} shows both responses.
+The noise-free linear step settles in \gainPidSettling~s with the original PID gains and in \gainLqrSettling~s with integral LQR. Figure~\ref{fig:gain-study} shows how the two responses enter and stay in the band.
 
 Let $t_s$ be the settling time of the noise-free linear step. The arm must settle and dwell within one half-period, which gives the estimate
 \begin{equation}
 f_{\mathrm{est}}=\frac{1}{2(t_s+T_d)}.
 \label{eq:estimate}
 \end{equation}
-For the original PID this gives \gainPidEstimate~Hz, between the passing and failing stages. For LQR it gives \gainLqrEstimate~Hz, inside the bracket of the nominal sweep. Without sensor noise LQR first fails at \gainLqrNoiseFree~Hz. Noise moves this down by up to \gainLqrEarlySteps{} grid steps, in \gainLqrEarlySeeds{} of the \gainSeeds{} seeds, because the slow tail crosses the edge of the band at a shallow angle.
+The estimate is \gainPidEstimate~Hz for the original PID and \gainLqrEstimate~Hz for LQR. With sensor noise disabled, LQR first fails on the tested grid at \gainLqrNoiseFree~Hz. Table~\ref{tab:gains} gives the brackets with noise included.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.88\textwidth]{\simdir gain_study.png}
-\caption{Left: noise-free linear response to a $20^{\circ}$ switch on the nominal plant, with the $\pm1^{\circ}$ band dotted. Right: first failing frequency for five noise seeds on each plant. PID with the LQR gains follows LQR, so the gap to the original PID comes from the gains.}
+\caption{Left: noise-free response to a $20^{\circ}$ step on the nominal plant. Dotted lines show the $\pm1^{\circ}$ band. Right: first failing frequency over five noise seeds for each plant.}
 \label{fig:gain-study}
 \end{figure*}
 
 \subsection{Plant variation}
-The gain study uses four plants while keeping controllers designed for the nominal plant: the nominal model, a model with published component weights, the CAD motor spacing, and parameters fitted from the author's open-loop rig record. The alternatives are source-based variations, not a measured uncertainty set. The published-weight plant cannot hold the full target range within the PWM limits, so its sweep fails at the lowest tested frequency. On the CAD-arm plant, LQR first fails at \gainLqrSlowFirstFail~Hz and PID with LQR gains at \gainEqualSlowFirstFail~Hz. On the fitted rig plant, the respective first failures are \gainLqrRigFirstFail~Hz and \gainEqualRigFirstFail~Hz. These results show that performance depends strongly on the assumed plant; they do not establish robustness to a measured uncertainty distribution.
-
-The pole estimate misses one case. For the original PID on the slower plant, \eqref{eq:estimate} gives \gainPidSlowEstimate~Hz, but \gainPidSlowEarliestSeeds{} of \gainSeeds{} seeds already fail at \gainPidSlowEarliest~Hz. The linear response enters the band after \gainPidSlowSettling~s and then swings to $\gainPidSlowSwing^{\circ}$ on the other side near \gainPidSlowSwingTime~s. At \gainPidSlowEarliest~Hz the half-period is long enough to include that swing, and sensor noise can push it past $1^{\circ}$. Without sensor noise the loop on this plant first fails at \gainPidSlowNoiseFree~Hz, as estimated. A lower frequency is therefore not always easier for a poorly damped loop.
-
-\subsection{Exploratory gain tuning}
-As a separate simulation, we ranked 12 gain candidates per controller family on two training seeds, then checked the selected gains on seeds 37 and 53. On the nominal model, tuning raised PID's last passing stage from 0.020/0.025~Hz to 0.040~Hz and LQR's from 0.030~Hz to 0.040~Hz (both seeds). On the plant fitted from the rig record, the selected LQR gains passed 0.145~Hz versus 0.130~Hz for baseline gains; the selected PID gains, like baseline PID, failed at the first tested stage, 0.010~Hz. The fitted-plant values are simulation results. This small search is exploratory and separate from the equal-gains comparison above; it does not change the main sweep or establish hardware performance.
-In paired seed-37 full sweeps with relaxed PWM limits, the nominal tuned PID and LQR and the fitted-rig tuned LQR retained their 0.040/0.045~Hz and 0.145/0.150~Hz brackets, respectively; the fitted-rig PID run stopped incomplete under the safety limit, so no clipping conclusion is drawn for that case.
+We keep the controller gains and switch to a second plant, reduced from the example's hardware ARX model. The first failing frequencies are \gainLqrRigFirstFail~Hz for LQR and \gainEqualRigFirstFail~Hz for PID with the LQR gains. These results belong to the simulation of the example hardware model.
 
 \subsection{Hardware commissioning run}
-The commissioning trace in Fig.~\ref{fig:hardware-response} comes from a PID attempt at 0.1~Hz with a $+10^{\circ}$ initial target. The estimated angle starts near $2^{\circ}$, falls to about $-6^{\circ}$ after 0.85~s, and then rises past the target. The angle stop ends the run at 1.5~s with the estimate near $41^{\circ}$, and both PWM commands become zero. The first reference reversal is set at 5~s, so the trace shows only the approach to the first target. An earlier attempt with a $15^{\circ}$ limit also ended at the angle stop, at an estimated $20.20^{\circ}$ after 1.10~s.
+Figure~\ref{fig:hardware-response} shows a PID commissioning run at 0.1~Hz. The first target is $+10^{\circ}$. The estimated angle starts near $2^{\circ}$, drops to about $-6^{\circ}$ at 0.85~s, and then rises past the target. At 1.5~s the angle estimate is near $41^{\circ}$ and the angle stop takes both PWM commands to zero. The first planned reversal was at 5~s, so the trace covers only the approach to the first target.
 
-These attempts exercise the communication, calibration, and motor commands on the rig. The initial response moves opposite to the commanded direction. In the earlier attempt, the accelerometer-only angle also differed substantially from the fused estimate near the stop. Actuator polarity, sensor axes and signs, vibration, and the model parameters can all produce such an excursion. The trace does not uniquely identify which of them caused it.
+An earlier run with a $15^{\circ}$ limit also stopped, at an estimated $20.20^{\circ}$ after 1.10~s. In that run the accelerometer angle and the fused angle differed near the stop. The initial motion in the plotted run is opposite to the target. Possible causes include actuator polarity, sensor axes or signs, vibration, and model mismatch. The available traces do not distinguish between them.
 
-The stop angles are estimated angles, not independently measured mechanical angles. The battery voltage sampled during the plotted run averages about 15~V, twice the assumed nominal voltage. We therefore do not use the converted value as a calibrated voltage or as a measure of charge.
+We read the stop angles from the estimator. The logged battery voltage averages about 15~V during the plotted run, against a nominal \simVoltage~V. That reading needs a meter check before we can use it to assess battery charge or match the voltage across runs.
 
 \begin{figure}[H]
 \centering
@@ -334,12 +313,12 @@ The stop angles are estimated angles, not independently measured mechanical angl
 \end{figure}
 
 \subsection{Physical switching sweeps}
-\emph{[Add measured PID/LQR sweep traces and a compact table here: repeats per controller, battery voltage and test conditions, last passing frequency (or none), and first failing frequency with settled and total error. Record actuator clipping or any safety stop; mark incomplete runs explicitly.]}
+The available bench trace ends before the first reversal. We therefore have no measured PID/LQR pass/fail bracket to compare with the simulations. That comparison requires completed sweeps at comparable voltages, with timing, clipping, and faults recorded for each repeat.
 
 \section{Numerical Examples/Simulations}
 \label{sec:numerical}
 \subsection{Parameters and simulation model}
-The simulation uses the assumed parameters in Table~\ref{tab:parameters}. They define a reproducible numerical test case, and the frequency limits depend on them.
+The example's virtual Live Script fits an ARX model to the Simscape response. We use a reduced version that matches the dominant oscillatory poles and steady-state gain. Its slow real pole gives the actuator lag. Table~\ref{tab:parameters} gives the coefficients and settings. The model uses zero as its resting angle and assumes a PWM-to-voltage scale.
 
 \begin{table}[htbp]
 \caption{Nominal numerical-example parameters}
@@ -350,10 +329,9 @@ The simulation uses the assumed parameters in Table~\ref{tab:parameters}. They d
 \toprule
 Quantity & Value \\
 \midrule
-Inertia $I$ & $\simInertia\ \mathrm{kg\,m^2}$ \\
-Rotor distance $L$ & $\simArm\ \mathrm{m}$ \\
-Damping $b$ & $\simDamping\ \mathrm{N\,m\,s/rad}$ \\
-Local thrust slope $k_{\mathrm{PWM}}$ & $\simThrustSlope\ \mathrm{N/count}$ \\
+Damping rate $d$ & $\simDampingRate\ \mathrm{s^{-1}}$ \\
+Restoring stiffness $k$ & $\simStiffness\ \mathrm{s^{-2}}$ \\
+Angular gain $g_u$ & $\simInputGain\ \mathrm{rad\,s^{-2}/count}$ \\
 Motor time constant $\tau_m$ & $\simMotorTau\ \mathrm{s}$ \\
 Sample interval $T_s$ & $\simSampleTime\ \mathrm{s}$ \\
 Target magnitude $\theta_A$ & $\simAmplitude^{\circ}$ \\
@@ -370,18 +348,21 @@ Nominal model voltage & \simVoltage~V \\
 The simulation includes a first-order motor state $a$ in equivalent differential PWM units:
 \begin{align}
 \dot\theta&=\omega,\\
-\dot\omega&=-d\omega+g_u a,\\
+\dot\omega&=-k\theta-d\omega+g_u a,\\
 \tau_m\dot a&=-a+\eta(V)u_{\mathrm{act}}+d_u(t),
 \end{align}
-where $\eta(V)=(V/\simVoltage)^2$ and $d_u(t)=0.5\sin(2\pi\,0.37t)$ counts. The voltage exponent is an assumed local approximation to thrust variation. Exact zero-order-hold integration is used for the continuous motor-and-arm model between controller updates.
+Here $\eta(V)=(V/\simVoltage)^2$ approximates how thrust changes with voltage. We add $d_u(t)=0.5\sin(2\pi\,0.37t)$ counts as a disturbance. Between updates we integrate the model exactly with a zero-order hold.
 
-Independent simulated sensor noise has standard deviations of $0.8^{\circ}$ for the accelerometer-derived angle and $0.3^{\circ}$/s for the gyro rate. A gyro bias of $0.7^{\circ}$/s is included before calibration. A common random-number seed is used across controllers for the same condition. The simulation holds the voltage at \simVoltage~V, so the voltage gain is one. On the rig, battery voltage is sampled and logged with the response.
+We add independent noise to the accelerometer angle and gyro rate, with standard deviations of $0.8^{\circ}$ and $0.3^{\circ}$/s. The gyro also has a $0.7^{\circ}$/s bias before calibration. Both controllers use the same noise seed per condition. In the nominal simulation the voltage stays at \simVoltage~V, so $\eta(V)=1$. On the rig we log the sampled voltage with the response.
 
-The original PID gains are $K_p=\simKp$, $K_i=\simKi$, and $K_d=\simKd$, with a derivative filter time constant of \simPidRateTau~s. We chose $K_p$ from a small set of simulated trial values and kept $K_i$ and $K_d$ at their initial values. These gains were not optimised for switching frequency, so this PID is a baseline and not the best achievable PID. LQR uses $Q=\operatorname{diag}(\simQ)$ and $R=\simR$, which gives $K=[-\gainKp\;\,-\gainKd\;\,-\gainKi]$. The LQR design uses the two-state plant and the integral state, without the motor lag. Each controller keeps the same gains throughout its sweep.
+The baseline PID uses $K_p=\simKp$, $K_i=\simKi$, and $K_d=\simKd$, with a rate filter time constant of \simPidRateTau~s. We checked a small set of values for $K_p$ and kept $K_i$ and $K_d$ at their initial values. This sets a baseline for the sweep.
+
+For LQR we use $Q=\operatorname{diag}(\simQ)$ and $R=\simR$. This gives $K=[-\gainKp\;\,-\gainKd\;\,-\gainKi]$ from the angle, rate, and integral state model. The simulated plant includes the motor lag. Each controller keeps its gains fixed through the sweep.
 
 \subsection{Angle response and settling error}
-Figure~\ref{fig:responses} shows the target, simulated angle, and test frequency over time. The staircase shows when frequency increases. The lower panels overlay the eight evaluated transitions at the last passing and first failing stages. PID fails while it returns from below the target. LQR fails on the slow tail above it. This matches the two pole patterns in Section~\ref{sec:poles}. Figure~\ref{fig:simulation-performance} compares tracking at the tested frequencies. The dwell panel takes the largest absolute error during the final dwell samples across the evaluated transitions. RMSE includes motion between targets, so the $1^{\circ}$ line applies to the dwell panel. A fault or incomplete data can also fail a stage independently of angle error.
+Figure~\ref{fig:responses} shows the reference, simulated angle, and frequency. The lower panels overlay the eight evaluated transitions at the last pass and first failure. PID fails as it returns from below the target, while LQR fails as it approaches slowly from above.
 
+The dwell panel in Fig.~\ref{fig:simulation-performance} takes the largest absolute error in the last $T_d$ of each transition. The $1^{\circ}$ limit applies to that window. RMSE also counts the movement between targets, and a fault or incomplete record can fail a stage even if the angle enters the band.
 
 \subsection{An actuator-scale switching estimate}
 For an ideal undamped double integrator~\cite[Sec.~4.4.1]{liberzon} with bounded angular acceleration $a_{\max}$, a rest-to-rest step of size $\Delta\theta$ has the bang--bang movement time
@@ -392,19 +373,17 @@ Using the nominal-voltage values $g_u=\simInputGain$ and $|u|\leq\simMaxCommand$
 \begin{equation}
 f_{\mathrm{scale}}=\frac{1}{2(T_{\mathrm{bb}}+T_d)}\simeq\simBangLimit\ \mathrm{Hz}.
 \end{equation}
-This calculation describes an ideal double integrator. Motor lag, friction, sensing, uncertainty, and controller dynamics change the feasible performance. Both gain sets fail far below this scale. Together with the unclipped commands, this shows that neither gain set uses all the available motor authority.
+This gives a scale for an ideal actuator. The simulated arm has motor lag, restoring stiffness, damping, and feedback dynamics, so its attainable rate can be lower. Both controllers fail well below this estimate, with PWM headroom still available in the tested sweeps.
 
 \subsection{Model identification}
-The plant variations above test how sensitive the limits are to the assumed parameters. The identification procedure for the rig estimates $b/I$, $Lk_{\mathrm{PWM}}/I$, and $\tau_m$ from applied commands and the angle and rate response. These measurements do not separately identify $I$ and the thrust constant without additional information. The first 65\% of the record is used for the fit. The rest is kept for a free-run check, since a fit should be checked against a held-out response~\cite{ljung}. The simulations in this paper use the assumed values in Table~\ref{tab:parameters}, not a fit.
+For rig identification, we use the applied commands and measured angle and rate to estimate damping, restoring stiffness, angular gain, resting angle, and a single actuator lag. We fit the first 65\% of the record and use the rest to check a free-running model prediction~\cite{ljung}. The parameters reported here come from the supplied virtual reference.
 
 \section{Conclusion}
-In simulation on the nominal \simVoltage~V plant, PID with its original gains passed through \simPidLastPass~Hz and integral LQR passed through \simLqrLastPass~Hz. PWM clipping did not cause either failure. With the LQR gains, PID first failed at the same frequency as LQR for each of five noise seeds. Integral LQR and PID with gyro rate feedback have the same structure here, so the advantage of LQR was the gains it selected.
+On the nominal plant, the baseline PID passes through \simPidLastPass~Hz and LQR passes through \simLqrLastPass~Hz. The failures occur without PWM clipping. With the LQR gains, PID reaches the same switching limit as LQR for all five noise seeds on that plant. The linear step responses show how the gain choice changes the time available for settling.
 
-The closed-loop poles explain why those gains matter. The original PID gains leave a slow oscillation, while the LQR gains leave a faster decay without one. The resulting settling time predicts the switching limit on the nominal plant. The estimate can fail when a late swing stays close to the tolerance, as it did for the original PID on the slower plant. LQR gives a systematic way to choose the gains, but its weights are still a design choice.
+The full Simscape model can run the same target and settling rule through the project controller adapter. It provides a separate reference for the reduced-model sweep.
 
-These limits belong to the simplified plant and its assumed parameters. A separate simulation on the original Simscape assembly used the same $\pm10^{\circ}$ reference and settling criterion. The saved results show PID passing through 0.025~Hz and failing at 0.030~Hz; LQR passed through 0.030~Hz and failed at 0.035~Hz. These are separate original-model results, not part of the simplified-plant sweep. The current workflow configures variable-step $\texttt{ode23t}$ with $\texttt{RelTol}=10^{-6}$ and maximum step $T_s$; the saved MAT files do not record the solver settings, so this configuration cannot be verified as the setting used for those results.
-
-\emph{[Add a concise hardware comparison here: compare measured PID/LQR pass--fail brackets under matched conditions; explain observed failures only with trace evidence such as clipping or error; compare measured brackets with the simulated brackets above; report run-to-run uncertainty.]}
+The bench runs so far show that the angle stop can interrupt the first approach. Completed PID and LQR sweeps at comparable measured voltages are needed before we can say how closely the simulated limits reflect the rig.
 
 \setlength{\parskip}{0pt}
 \renewcommand{\refname}{Bibliography}
@@ -444,5 +423,4 @@ L.~Ljung, \emph{System Identification: Theory for the User}, 2nd~ed. Upper Saddl
 
 \end{thebibliography}
 \end{document}
-
 

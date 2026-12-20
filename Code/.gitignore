@@ -5,3 +5,6 @@ results/simulation/*
 !results/simulation/*.png
 !results/simulation/*_numbers.tex
 build/
+# Rebuilt by the Simulink hardware deployment workflow.
+/Bicopter_Project_Hardware.bin
+/Bicopter_Project_Hardware.elf

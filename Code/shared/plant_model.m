@@ -1,15 +1,14 @@
 function [A,B,x0] = plant_model(model,Ts)
-% Sampled arm: states are angle, rate and one thrust lag per motor (PWM counts).
-% Inputs are the PWM difference and a constant 1 that carries the gravity offset.
-% motorTau = [] gives the two-state arm without motor lag, used by the LQR.
-motors = numel(model.thrustPerPWM);
-gain = model.arm*model.thrustPerPWM(:)'/(motors*model.inertia);
-stiffness = model.gravity/model.inertia;
-damping = model.damping/model.inertia;
+% States: angle, rate and optional motor lag. Inputs: PWM difference and gravity offset.
+% Set motorTau = [] for the LQR design model.
+gain = model.angularGain(:)'/numel(model.angularGain);
+stiffness = model.stiffness;
+damping = model.dampingRate;
 a = [0 1;-stiffness -damping];
 b = [0 0;sum(gain) stiffness*model.restAngle];
 if ~isempty(model.motorTau)
     tau = model.motorTau(:);
+    motors = numel(tau);
     a = [a [zeros(1,motors);gain];zeros(motors,2) -diag(1./tau)];
     b = [0 0;0 b(2,2);1./tau zeros(motors,1)];
 end
