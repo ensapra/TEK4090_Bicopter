@@ -3,7 +3,7 @@ c = bicopter_defaults();
 % Reference: +/- angle, full cycles per second.
 c.reference.amplitude = deg2rad(10);
 c.reference.frequencies = 0.1;
-c.reference.sweepFrequencies = 0.01:0.005:0.80;
+c.reference.sweepFrequencies = 0.015:0.005:0.80; % First reversal after 33.3 s.
 c.reference.cycles = 5;
 c.reference.repeats = 1;
 
@@ -37,7 +37,7 @@ c.safety.watchdog = 0.75;
 c.sensor.accelAxis = 1;
 c.sensor.gyroAxis = 2;
 c.sensor.accelSign = 1;
-c.sensor.gyroSign = 1;
+c.sensor.gyroSign = -1; % Positive X tilt corresponds to negative Y rate on this rig.
 c.sensor.angleOffset = 0;
 c.battery.dividerRatio = 3;
 c.battery.offset = 0;
