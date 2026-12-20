@@ -18,16 +18,17 @@ writetable(summary,fullfile(folder,[prefix 'summary.csv']));
 save(fullfile(folder,[prefix 'results.mat']),'result','-v7.3');
 if interrupted
     fprintf('Hardware sweep interrupted at %.4g Hz. Maximum reliable frequency unavailable.\n',summary.Frequency(end));
-    % Preserve the hardware stop diagnostic even if a plot is closed.
-    try
-        plot_results(result,folder);
-    catch problem
-        warning('bicopter:PartialPlot','Partial data saved. Plot failed: %s',problem.message);
-    end
-    return
+else
+    disp(limits);
 end
-disp(limits);
-figs = plot_results(result,folder);
+figs = gobjects(0);
+try
+    figs = plot_results(result,folder);
+catch problem
+    % Preserve the hardware stop diagnostic even if a plot is closed.
+    if ~interrupted, rethrow(problem); end
+    warning('bicopter:PartialPlot','Partial data saved. Plot failed: %s',problem.message);
+end
 end
 function [summary,limits] = summarize_results(trials,c)
 rows = cell(numel(trials),19);
