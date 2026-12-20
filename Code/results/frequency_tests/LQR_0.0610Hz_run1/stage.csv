@@ -1,0 +1,2 @@
+Controller,Hz,Repeat,Outcome,SettledOf4,Settling_s,TrackingRMSE_deg,ClippedFraction,Fault
+LQR,0.061,1,PASS,4,2.50147540983684,10.5175057839315,0,0

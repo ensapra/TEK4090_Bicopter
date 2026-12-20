@@ -1,0 +1,2 @@
+Controller,Hz,Repeat,Outcome,SettledOf4,Settling_s,TrackingRMSE_deg,ClippedFraction,Fault
+PID,0.0313,1,PASS,4,2.26445686901017,6.81601565091295,0,0
