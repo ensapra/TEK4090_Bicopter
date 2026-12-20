@@ -44,7 +44,7 @@
 \maketitle
 
 \begin{abstract}
-How fast can a bi-copter switch between two angles and still settle at each one? We test PID and integral LQR on the same simulated plant, with the same targets, sample time, and PWM limits. The baseline PID passes at \simPidLastPass~Hz and first fails at \simPidFirstFail~Hz. LQR passes at \simLqrLastPass~Hz and first fails at \simLqrFirstFail~Hz. Both stay within the PWM limits. When we give PID the gains selected by LQR, their first failing frequencies match across all five noise seeds on the nominal model. We use the closed-loop poles and settling times to explain the difference between the baseline and the LQR gains.
+We switch the target angle of a simulated bi-copter and increase the frequency until the arm runs out of time to settle. On the nominal model, PID first fails at \simPidFirstFail~Hz and integral LQR at \simLqrFirstFail~Hz. There is still room in the PWM range at both failures. When we give PID the gains calculated by LQR, it reaches the same switching limit as LQR for all five noise seeds. The linear step response shows why: with those gains, the angle settles sooner after each switch.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -54,7 +54,7 @@ Bi-copter, PID control, LQR, reference tracking, actuator saturation.
 \section{Introduction}
 The bi-copter has two propellers on an arm that rotates about a fixed pivot. The propellers apply torque in opposite directions. As we switch the target faster, the arm has less time to reach each angle and settle there.
 
-We use Enikov's bi-copter platform and simulation reference~\cite{enikov}. BicopShield uses a related twin-rotor setup to teach modelling and feedback~\cite{bicopshield}. Shah et al. compare PID and LQR among four methods on a twin-rotor system with coupled pitch and yaw~\cite{shah}. Here we use a single pivot to study repeated switching and the effect of exchanging controller gains. Our controllers use standard feedback and sampled-data design~\cite{astrom,sampled}.
+The rig and our reference model come from Enikov's bi-copter experiments~\cite{enikov}. BicopShield uses a similar two-rotor rig for teaching feedback~\cite{bicopshield}. Shah et al. compare PID and LQR on a system where the rotors control both pitch and yaw~\cite{shah}. In our rig the arm only rotates about one axis. This lets us focus on the time between target changes and run the same sweep with different gains. We use the sampled feedback methods described in~\cite{astrom,sampled}.
 
 We increase the switching frequency until a stage fails. The last pass and first failure bracket the limit on the tested grid. To see what sets that limit, we repeat the sweep with relaxed PWM limits, then give PID the gains selected by LQR. We use the closed-loop poles to link the gains to settling time. The gain study covers five noise seeds and two reference plants.
 
@@ -267,7 +267,6 @@ Integral LQR & $(\gainKp,\,\gainKi,\,\gainKd)$ & $\gainLqrPole$ & \gainLqrSettli
 
 PID with the LQR gains reaches the same pass/fail bracket as LQR for all five seeds on the nominal plant. When we also remove PID's extra rate filter, the simulated angle and requested PWM traces match sample for sample, as the relation in Section~\ref{sec:relation} predicts.
 
-LQR provides a way to choose the three gains together. The choice of $Q$ and $R$ still sets the trade-off.
 
 \subsection{Closed-loop poles and the switching deadline}
 \label{sec:poles}
@@ -363,9 +362,9 @@ The baseline PID uses $K_p=\simKp$, $K_i=\simKi$, and $K_d=\simKd$, with a rate 
 For LQR we use $Q=\operatorname{diag}(\simQ)$ and $R=\simR$. This gives $K=[-\gainKp\;\,-\gainKd\;\,-\gainKi]$ from the angle, rate, and integral state model. The simulated plant includes the motor lag. Each controller keeps its gains fixed through the sweep.
 
 \section{Conclusion}
-On the nominal plant, the baseline PID passes through \simPidLastPass~Hz and LQR passes through \simLqrLastPass~Hz. The failures occur without PWM clipping. With the LQR gains, PID reaches the same switching limit as LQR for all five noise seeds on that plant. The linear step responses show how the gain choice changes the time available for settling.
+The baseline PID passes through \simPidLastPass~Hz on the nominal model. Giving it the LQR gains moves the last pass to \gainEqualLastPass~Hz, the same as integral LQR for all five seeds. The noise-free linear step settles in \gainPidSettling~s with the baseline PID gains and in \gainLqrSettling~s with integral LQR. At a faster switch, that difference leaves more time to stay in the target band. Relaxing the PWM limits leaves both sweep brackets the same.
 
-The bench runs so far show that the angle stop can interrupt the first approach. Completed PID and LQR sweeps at comparable measured voltages are needed before we can say how closely the simulated limits reflect the rig.
+The bench trace stops on the first approach, before the target switches. We still need complete PID and LQR sweeps at comparable measured voltages to see whether the simulated limits hold on the rig.
 
 \setlength{\parskip}{0pt}
 \renewcommand{\refname}{Bibliography}
