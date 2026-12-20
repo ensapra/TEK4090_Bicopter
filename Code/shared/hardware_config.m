@@ -5,5 +5,8 @@ validateattributes(c.safety.angle,{'numeric'},{'real','finite','scalar','positiv
 if c.reference.amplitude >= c.safety.angle
     error('Bicopter:HardwareAngleLimit','The reference amplitude must be below the angle limit.');
 end
-c.sensor.zeroing = c.hardware.zeroing;
+z = c.hardware.zeroing;
+validateattributes(z.horizontal,{'logical'},{'scalar'});
+validateattributes(z.horizontalLimit,{'numeric'},{'scalar','real','finite','positive','<=',z.zeroLimit});
+c.sensor.zeroing = z;
 end

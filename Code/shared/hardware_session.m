@@ -1,4 +1,4 @@
-﻿function trial = hardware_session(c,method,frequency,repeat,duration,amplitude)
+function trial = hardware_session(c,method,frequency,repeat,duration,amplitude)
 if nargin < 6, amplitude = 0; end
 if nargin < 2, method = 0; end
 if method ~= 0
@@ -25,9 +25,9 @@ end
 id = 1+mod(floor(10*posixtime(datetime('now'))),2^24-1);
 command = single([id method frequency c.reference.amplitude duration 0 amplitude 0]);
 if sweep, command(6) = single(stageDurations(1)); end
-wait_for_board(tcp,command,c,p.BuildID);
+zero = wait_for_board(tcp,command,c,p.BuildID);
 command(8) = 1;
-[first,zero] = start_run(tcp,command,c,p);
+[first,zero] = start_run(tcp,command,c,p,zero);
 
 if sweep
     trial = receive_sweep(tcp,command,c,method,repeat,frequencies,stageDurations,first);
@@ -39,9 +39,14 @@ else
 end
 end
 
-function wait_for_board(tcp,command,c,buildID)
+function zero = wait_for_board(tcp,command,c,buildID)
 % Stay disarmed until the board has measured where the arm rests for this run.
-fprintf('Let the arm lie still on either side. KEEP CLEAR OF THE PROPELLERS: they start after about %g s.\n',c.sensor.calibrationTime);
+if c.hardware.zeroing.horizontal
+    fprintf('Leave the arm resting level and still. Do not hold it.\n');
+else
+    fprintf('Leave the arm resting against either stop.\n');
+end
+fprintf('KEEP CLEAR OF THE PROPELLERS. Motors start after calibration (about %g s).\n',c.sensor.calibrationTime);
 write(tcp,command,'single');
 lastSend = tic;
 started = tic;
@@ -64,9 +69,15 @@ while toc(started) < c.hardware.zeroTimeout
         own = own(max(1,end-window+1):end,:);
         if ~isempty(own)
             if own(end,12) == 1
+                zero = own(end,4);
                 return
-            elseif own(end,12) == -3
-                error('bicopter:RestAngle','The arm rests at %.1f deg. %s Motors not started.',rad2deg(own(end,17)),stop_text(-3));
+            elseif any(own(:,12) == -3)
+                rejected = find(own(:,12) == -3,1,'last');
+                if c.hardware.zeroing.horizontal
+                    error('bicopter:RestAngle','Measured %.1f deg. Start level within +/-%.1f deg. Motors not started.', ...
+                        rad2deg(own(rejected,4)),rad2deg(c.hardware.zeroing.horizontalLimit));
+                end
+                error('bicopter:RestAngle','The arm rests at %.1f deg. %s Motors not started.',rad2deg(own(rejected,17)),stop_text(-3));
             end
         end
     end
@@ -96,8 +107,11 @@ error('bicopter:ArmMoving','Not ready after %.0f s. The gyro is quiet, but the a
     toc(started),rad2deg(own(end,14)));
 end
 
-function [first,zero] = start_run(tcp,command,c,p)
+function [first,zero] = start_run(tcp,command,c,p,zero)
 % Arm the board and follow its start. Returns the first rows of the run itself.
+if p.zeroing.horizontal
+    fprintf('Horizontal zero correction %.2f deg.\n',rad2deg(zero));
+end
 fprintf('MOTORS STARTING. Keep clear of the propellers.\n');
 write(tcp,command,'single');
 lastSend = tic;

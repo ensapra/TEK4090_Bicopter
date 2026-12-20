@@ -65,7 +65,11 @@ if armed == 0
     s.phase = 0;
     s.fault = 0;
     s.x(:) = 0;
-    if zeroing && (runId ~= s.zeroId || s.id ~= 0 || ~still)
+    moved = false;
+    if zeroing && p.zeroing.horizontal && s.calibrated
+        moved = abs(rawAngle-s.zero) > p.zeroing.levelBand || abs(rawAngle) > p.zeroing.horizontalLimit;
+    end
+    if zeroing && (runId ~= s.zeroId || s.id ~= 0 || ~still || moved)
         % A new run, a finished run or any movement discards the old zero.
         s.zeroId = runId;
         s.id = 0;
@@ -103,6 +107,15 @@ if armed == 0 || (s.running && s.phase == 4)
                     s.zero = 0;
                     s.bias = 0;
                     s.biasCount = 0;
+                elseif armed == 0 && z.horizontal
+                    % With the arm resting level, its mean reading is the IMU offset.
+                    s.stop = 0;
+                    s.zero = restAngle;
+                    if abs(restAngle) > z.horizontalLimit || abs(rawAngle) > z.horizontalLimit
+                        s.calibrated = false;
+                        s.biasCount = 0;
+                        s.fault = 3;
+                    end
                 elseif armed == 0
                     % First stop. Use the CAD angle until both stops are measured.
                     s.stop = restAngle;
@@ -148,10 +161,14 @@ if armed == 1 && fresh ~= 0 && runId ~= s.id && s.fault == 0
         s.fault = 7;
     elseif ~s.calibrated || (zeroing && s.zeroId ~= runId)
         s.fault = 6;
+    elseif zeroing && p.zeroing.horizontal && (~still || ...
+            abs(rawAngle) > p.zeroing.horizontalLimit || abs(rawAngle-s.zero) > p.zeroing.levelBand)
+        % Check the arm again on the actual arming sample.
+        s.fault = 6;
     else
         s.running = true;
         s.phase = 2;
-        if zeroing, s.phase = 3; end
+        if zeroing && ~p.zeroing.horizontal, s.phase = 3; end
         s.clock = 0;
     end
 end

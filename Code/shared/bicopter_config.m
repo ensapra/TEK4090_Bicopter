@@ -80,6 +80,8 @@ c.hardware.timeout = 3;
 c.hardware.connectTimeout = 10;
 c.hardware.zeroTimeout = 30; % Seconds to wait for the arm to lie still before the motors start.
 % Start of every hardware run: tip the arm to its other stop, then lift it level.
+c.hardware.zeroing.horizontal = true; % false selects the two-stop procedure.
+c.hardware.zeroing.horizontalLimit = deg2rad(5); % Maximum offset at level.
 c.hardware.zeroing.stopAngle = deg2rad(47); % Stop on either side, from the CAD.
 c.hardware.zeroing.stopTolerance = deg2rad(8);
 c.hardware.zeroing.zeroLimit = deg2rad(15); % Largest accepted zero correction.
